@@ -206,7 +206,7 @@ bool PanelWindow::handleNativeMessage(MSG *msg, qintptr *result)
         }
         return true;
     }
-    if (msg->message == taskbarCreatedMessage()) {
+    if (msg->message == taskbarCreatedMessage() && !g_ownTaskbarCreatedBroadcast) {
         // Explorer restarted and dropped every AppBar; register again.
         m_appBar.forget();
         scheduleRelayout();

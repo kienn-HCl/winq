@@ -1,4 +1,4 @@
-// Example bar built on winq services. Set `vertical: true` for a bar along the left edge.
+// Example bar built on winq services (incl. tray icons). Set `vertical: true` for a bar along the left edge.
 import QtQuick
 import Winq
 import Winq.Services.ActiveWindow
@@ -8,6 +8,7 @@ import Winq.Services.Media
 import Winq.Services.Network
 import Winq.Services.Power
 import Winq.Services.SystemTheme
+import Winq.Services.SystemTray
 
 ShellRoot {
     id: root
@@ -94,7 +95,7 @@ ShellRoot {
                 }
             }
 
-            // End: media, volume, network, battery, clock.
+            // End: tray icons, media, volume, network, battery, keep-awake, clock.
             Grid {
                 flow: root.vertical ? Grid.TopToBottom : Grid.LeftToRight
                 columns: root.vertical ? 1 : 0
@@ -104,6 +105,32 @@ ShellRoot {
                 y: root.vertical ? parent.height - height - 10 : (parent.height - height) / 2
                 horizontalItemAlignment: Grid.AlignHCenter
                 verticalItemAlignment: Grid.AlignVCenter
+
+                // Tray icons of other apps (SystemTray). Left click activates, right click opens the app's menu.
+                Grid {
+                    columns: root.vertical ? 1 : 0
+                    rows: root.vertical ? 0 : 1
+                    spacing: 6
+                    Repeater {
+                        model: SystemTray.items
+                        Image {
+                            required property var modelData
+                            width: 16; height: 16
+                            sourceSize: Qt.size(16, 16)
+                            source: modelData.icon
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                                onClicked: mouse => {
+                                    const p = mapToGlobal(mouse.x, mouse.y);
+                                    const button = mouse.button === Qt.RightButton ? "right" : mouse.button === Qt.MiddleButton ? "middle" : "left";
+                                    SystemTray.click(parent.modelData.key, button, p.x, p.y);
+                                }
+                                onDoubleClicked: mouse => SystemTray.click(parent.modelData.key, "double")
+                            }
+                        }
+                    }
+                }
 
                 Text {
                     visible: Media.available && !root.vertical

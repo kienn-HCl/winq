@@ -46,8 +46,9 @@ QPoint AppBar::reserve(HWND hwnd, HMONITOR monitor, Edge edge, int thicknessPx)
     if (!m_hwnd) {
         APPBARDATA abd = makeData(hwnd);
         abd.uCallbackMessage = kCallbackMessage;
-        if (!SHAppBarMessage(ABM_NEW, &abd))
-            return {};
+        // FALSE also means "already registered": after a "TaskbarCreated" that was not an
+        // Explorer restart (another program broadcast it), the registration is still alive.
+        SHAppBarMessage(ABM_NEW, &abd);
         m_hwnd = hwnd;
         m_lastRect = {};
     }

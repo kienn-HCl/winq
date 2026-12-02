@@ -210,7 +210,7 @@ winq 自身はバーやランチャーの概念を持たず、ウィンドウ型
 | `SystemTheme` | アクセントカラー (7 段階)、ダーク/ライト (アプリ・システム別)、透明効果、壁紙のパス | WinRT `UISettings`、レジストリ、`SystemParametersInfo`。`WM_SETTINGCHANGE` で更新 | 2 |
 | `Apps` | インストール済みアプリ一覧 (Win32 + ストアアプリ)、アイコン、起動 | `FOLDERID_AppsFolder` の列挙 (AUMID 付き) | 3 |
 | `Notifications` | 通知の一覧・消去 | WinRT `UserNotificationListener` (package identity が必要) | 5 |
-| `SystemTray` | トレイアイコン一覧・クリックの転送 | `Shell_TrayWnd` クラスのウィンドウで `Shell_NotifyIcon` を受ける (YASB 方式) | 5 |
+| `SystemTray` | 他のアプリのトレイアイコン (アイコン・ツールチップ・exe) とクリック (左・右・中・ダブル。通知バージョン 4 にも対応) | 自前の `Shell_TrayWnd` を Explorer のものより手前に置いて `Shell_NotifyIcon` を受け、すべての `WM_COPYDATA` を Explorer へ転送する (YASB 方式)。起動時に `TaskbarCreated` を送って既存のアイコンを取り込む。プロセス全体で一つ | 5 |
 | `Bluetooth` | 無線のオン/オフ (読み書き)、ペアリング済みデバイスの一覧と接続状態、設定画面を開く。デバイスの接続・切断は公開 API がないため提供しない | WinRT `Windows.Devices.Radios` + `DeviceWatcher` (Aep、Classic と LE) | 5 |
 
 - WinRT / COM のコールバックはワーカースレッドで受け、`QMetaObject::invokeMethod` で GUI スレッドへ渡してからプロパティを更新する
@@ -382,6 +382,13 @@ emakiWM 側:
 18. **自分の全画面オーバーレイで AppBar が隠れる**: 画面全体を覆う最前面のウィンドウ (ランチャー) を出すと、Explorer はそれを
     全画面アプリとみなして AppBar に `ABN_FULLSCREENAPP` を送る。前面ウィンドウが自分のプロセスのものなら無視する
 19. **キーバインドからコンソールアプリを起動しない**: FR-6.3 の `winqcw` を参照
+20. **トレイの中継では AppBar の共有メモリを作り直す**: `SHAppBarMessage` は `APPBARDATA` を、見つけたウィンドウのプロセス向けの共有
+    メモリで渡す。自前の `Shell_TrayWnd` が見つかると winq 向けのハンドルになり、そのまま Explorer へ転送しても読めない
+    (成功は返るが位置が反映されない)。Explorer 向けに `SHAllocShared` で作り直して転送し、返答を元の共有メモリへ書き戻す
+21. **`FindWindow("Shell_TrayWnd")` は自前のトレイウィンドウを返しうる**: Explorer のタスクバーが必要な箇所は、winq のトレイ
+    ウィンドウ (どのプロセスのものでも。目印のプロパティで判別) を除いて探す。除かないと二つの winq の間で転送がループする
+22. **自分の `TaskbarCreated` に反応しない**: トレイの取り込みで送る `TaskbarCreated` を Explorer の再起動と誤認しないよう、
+    送っている間はフラグを立てる。他のプロセスが送った場合に備えて、`ABM_NEW` の失敗 (登録済み) は登録が生きているものとして扱う
 
 ## 7. 実装フェーズ計画
 
@@ -421,6 +428,8 @@ emakiWM 側:
 
 ### Phase 5: 難しい部分
 - `Notifications` (スパースパッケージ)、`SystemTray`、`Bluetooth`、壁紙から配色を作る機能
+- 状況 (2026-12-02): `Bluetooth` と `SystemTray` を実装済み。トレイは 12 個のアイコンの取り込み、テスト用アイコンへの左右クリックの
+  伝達、トレイの中継を通した AppBar の動作を確認済み。通知は package identity が必要なため保留。壁紙からの配色は優先度を下げた
 
 ## 8. テスト戦略
 

@@ -8,6 +8,8 @@
 #include <QJsonObject>
 #include <QStandardPaths>
 
+#include "WindowInfo.h"
+
 #include <windows.h>
 #include <shellapi.h>
 
@@ -25,7 +27,7 @@ APPBARDATA taskbarData()
 {
     APPBARDATA abd{};
     abd.cbSize = sizeof(abd);
-    abd.hWnd = FindWindowW(L"Shell_TrayWnd", nullptr);
+    abd.hWnd = realTaskbarWindow();
     return abd;
 }
 

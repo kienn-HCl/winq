@@ -29,6 +29,7 @@ Q_IMPORT_QML_PLUGIN(Winq_Services_NetworkPlugin)
 Q_IMPORT_QML_PLUGIN(Winq_Services_SystemThemePlugin)
 Q_IMPORT_QML_PLUGIN(Winq_Services_AppsPlugin)
 Q_IMPORT_QML_PLUGIN(Winq_Services_BluetoothPlugin)
+Q_IMPORT_QML_PLUGIN(Winq_Services_SystemTrayPlugin)
 
 namespace {
 
