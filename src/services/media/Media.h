@@ -90,6 +90,7 @@ private:
     QString m_status = QStringLiteral("closed");
     bool m_canPlay = false, m_canPause = false, m_canNext = false, m_canPrevious = false, m_canSeek = false;
     qreal m_position = 0, m_length = 0;
+    QString m_lengthTrack;  // title + artist the length belongs to
     QDateTime m_positionUpdatedAt;
 };
 

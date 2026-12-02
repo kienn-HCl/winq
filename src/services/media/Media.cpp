@@ -208,13 +208,21 @@ void Media::refreshTimeline()
 {
     if (d->session) {
         const auto t = d->session.GetTimelineProperties();
+        const qreal length = seconds(t.EndTime() - t.StartTime());
+        // Some apps (browsers) report an empty timeline (length and position 0) after a seek.
+        // Ignore it while the track stays the same; seek() already moved the position.
+        const QString track = m_title + QChar(0x1f) + m_artist;
+        if (length <= 0 && m_length > 0 && track == m_lengthTrack)
+            return;
+        m_length = length;
+        m_lengthTrack = track;
         m_position = seconds(t.Position() - t.StartTime());
-        m_length = seconds(t.EndTime() - t.StartTime());
         const auto updated = winrt::clock::to_sys(t.LastUpdatedTime());
         m_positionUpdatedAt = QDateTime::fromMSecsSinceEpoch(
             std::chrono::duration_cast<std::chrono::milliseconds>(updated.time_since_epoch()).count());
     } else {
         m_position = m_length = 0;
+        m_lengthTrack.clear();
         m_positionUpdatedAt = {};
     }
     emit timelineChanged();
@@ -235,6 +243,10 @@ void Media::seek(qreal secondsFromStart)
     const auto offset = std::chrono::duration_cast<winrt::Windows::Foundation::TimeSpan>(
         std::chrono::duration<double>(secondsFromStart));
     d->session.TryChangePlaybackPositionAsync((start + offset).count());
+    // Move the position now: some apps report the new one late, or only as an empty timeline.
+    m_position = qBound(0.0, secondsFromStart, m_length > 0 ? m_length : secondsFromStart);
+    m_positionUpdatedAt = QDateTime::currentDateTimeUtc();
+    emit timelineChanged();
 }
 
 }  // namespace winq
