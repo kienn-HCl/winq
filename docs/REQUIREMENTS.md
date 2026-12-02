@@ -211,7 +211,7 @@ winq 自身はバーやランチャーの概念を持たず、ウィンドウ型
 | `Apps` | インストール済みアプリ一覧 (Win32 + ストアアプリ)、アイコン、起動 | `FOLDERID_AppsFolder` の列挙 (AUMID 付き) | 3 |
 | `Notifications` | 通知の一覧・消去 | WinRT `UserNotificationListener` (package identity が必要) | 5 |
 | `SystemTray` | トレイアイコン一覧・クリックの転送 | `Shell_TrayWnd` クラスのウィンドウで `Shell_NotifyIcon` を受ける (YASB 方式) | 5 |
-| `Bluetooth` | 接続状態・デバイス一覧 | WinRT `Windows.Devices.Bluetooth` | 5 |
+| `Bluetooth` | 無線のオン/オフ (読み書き)、ペアリング済みデバイスの一覧と接続状態、設定画面を開く。デバイスの接続・切断は公開 API がないため提供しない | WinRT `Windows.Devices.Radios` + `DeviceWatcher` (Aep、Classic と LE) | 5 |
 
 - WinRT / COM のコールバックはワーカースレッドで受け、`QMetaObject::invokeMethod` で GUI スレッドへ渡してからプロパティを更新する
 - ポーリングを避ける。OS の通知がないもの (CPU 使用率など) は、購読されている間だけ指定間隔で取得する
