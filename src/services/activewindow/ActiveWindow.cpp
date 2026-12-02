@@ -51,6 +51,8 @@ ActiveWindow::ActiveWindow(QObject *parent)
                                        &ActiveWindow::winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
     m_nameHook = SetWinEventHook(EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE, nullptr,
                                  &ActiveWindow::winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
+    m_menuHook = SetWinEventHook(EVENT_SYSTEM_MENUPOPUPSTART, EVENT_SYSTEM_MENUPOPUPEND, nullptr,
+                                 &ActiveWindow::winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
     update(GetForegroundWindow());
 }
 
@@ -60,6 +62,8 @@ ActiveWindow::~ActiveWindow()
         UnhookWinEvent(m_foregroundHook);
     if (m_nameHook)
         UnhookWinEvent(m_nameHook);
+    if (m_menuHook)
+        UnhookWinEvent(m_menuHook);
     instances().removeAll(this);
 }
 
@@ -76,6 +80,13 @@ QString ActiveWindow::exe() const
 void CALLBACK ActiveWindow::winEventProc(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idObject, LONG idChild, DWORD,
                                          DWORD)
 {
+    if (event == EVENT_SYSTEM_MENUPOPUPSTART || event == EVENT_SYSTEM_MENUPOPUPEND) {
+        for (ActiveWindow *w : std::as_const(instances())) {
+            w->m_menuDepth = qMax(0, w->m_menuDepth + (event == EVENT_SYSTEM_MENUPOPUPSTART ? 1 : -1));
+            emit w->changed();
+        }
+        return;
+    }
     if (idObject != OBJID_WINDOW || idChild != CHILDID_SELF || !hwnd)
         return;
     for (ActiveWindow *w : std::as_const(instances())) {

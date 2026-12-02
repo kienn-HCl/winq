@@ -19,6 +19,8 @@ class ActiveWindow : public QObject
     Q_PROPERTY(QString exe READ exe NOTIFY changed)
     Q_PROPERTY(QString exePath READ exePath NOTIFY changed)
     Q_PROPERTY(QString className READ className NOTIFY changed)
+    // A standard (Win32) popup menu is open somewhere, e.g. the context menu of a tray icon.
+    Q_PROPERTY(bool menuOpen READ menuOpen NOTIFY changed)
 
 public:
     explicit ActiveWindow(QObject *parent = nullptr);
@@ -29,6 +31,7 @@ public:
     QString exe() const;
     QString exePath() const { return m_exePath; }
     QString className() const { return m_className; }
+    bool menuOpen() const { return m_menuDepth > 0; }
 
 signals:
     void changed();
@@ -41,6 +44,8 @@ private:
 
     HWINEVENTHOOK m_foregroundHook = nullptr;
     HWINEVENTHOOK m_nameHook = nullptr;
+    HWINEVENTHOOK m_menuHook = nullptr;
+    int m_menuDepth = 0;  // submenus nest
     HWND m_hwnd = nullptr;
     QString m_title;
     QString m_exePath;

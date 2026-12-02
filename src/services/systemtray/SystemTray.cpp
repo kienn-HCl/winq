@@ -29,6 +29,7 @@ constexpr DWORD kTraySignature = 0x34753423;
 constexpr ULONG_PTR kCopyDataTrayMessage = 1;
 constexpr int kRaiseIntervalMs = 1000;
 constexpr int kBroadcastDelayMs = 1500;
+constexpr int kRetryDelayMs = 3000;
 
 // NOTIFYICONDATAW as sent to the tray: handles are 32-bit even in 64-bit processes.
 struct NotifyIconData32 {
@@ -152,6 +153,11 @@ public:
         if (it == m_icons.end() || !IsWindow(it->second.hwnd))
             return;
         const TrayIcon &icon = it->second;
+        if (!icon.callbackMessage) {
+            // Not clickable yet: have the app register the icon again; the next click works.
+            retryIconsWithoutCallback(key);
+            return;
+        }
 
         // Anchor for version-4 icons, in physical pixels.
         if (x < 0 || y < 0) {
@@ -235,7 +241,27 @@ private:
             g_ownTaskbarCreatedBroadcast = true;
             SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(L"TaskbarCreated"), 0, 0);
             g_ownTaskbarCreatedBroadcast = false;
+            // Some re-registrations still slip past us to Explorer (it reclaims the z-order for a
+            // moment). Ask again, once, those apps whose icons we cannot click yet.
+            QTimer::singleShot(kRetryDelayMs, this, [this] { retryIconsWithoutCallback(); });
         });
+    }
+
+    // Icons adopted from a bare NIM_MODIFY have no callback message (we cannot route clicks).
+    // Send "TaskbarCreated" to just their windows so the apps register them again in full.
+    void retryIconsWithoutCallback(const QString &onlyKey = {})
+    {
+        const UINT taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+        for (auto &[key, icon] : m_icons) {
+            if (icon.callbackMessage || !IsWindow(icon.hwnd) || (!onlyKey.isEmpty() && key != onlyKey))
+                continue;
+            if (icon.exe.compare(QLatin1String("explorer.exe"), Qt::CaseInsensitive) == 0)
+                continue;  // Explorer's own icons never re-register; don't poke the shell
+            m_askedReAdd.remove(key);
+            PostMessageW(icon.hwnd, taskbarCreated, 0, 0);
+            if (m_debug)
+                qInfo().noquote() << "SystemTray: asking" << icon.exe << "to register" << key << "again";
+        }
     }
 
     void ensureInFront()
