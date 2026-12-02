@@ -1,16 +1,57 @@
 #include "ShellLocator.h"
+#include "ShellRuntime.h"
+#include "Taskbar.h"
 
 #include <QCommandLineParser>
-#include <QDir>
 #include <QGuiApplication>
-#include <QQmlApplicationEngine>
-#include <QQmlContext>
-#include <QUrl>
+#include <QMetaObject>
+#include <QtQml/qqmlextensionplugin.h>
 
 #include <cstdio>
 
+#include <windows.h>
+
+Q_IMPORT_QML_PLUGIN(WinqPlugin)
+
+namespace {
+
+QtMessageHandler g_defaultMessageHandler = nullptr;
+
+// Qt's render loop warns about "invalid geometry" whenever a window lies outside the screen's
+// work area. A panel that reserves its own strip as an AppBar always does, so drop that one.
+void messageHandler(QtMsgType type, const QMessageLogContext &context, const QString &message)
+{
+    if (type == QtWarningMsg && message.startsWith(QLatin1String("QSGThreadedRenderLoop: expose event received"))
+        && message.contains(QLatin1String("invalid geometry")))
+        return;
+    g_defaultMessageHandler(type, context, message);
+}
+
+// Ctrl+C / closing the console: quit through the event loop so windows unregister their
+// AppBars and the taskbar state is restored.
+BOOL WINAPI consoleHandler(DWORD type)
+{
+    switch (type) {
+    case CTRL_C_EVENT:
+    case CTRL_BREAK_EVENT:
+        QMetaObject::invokeMethod(qApp, &QCoreApplication::quit, Qt::QueuedConnection);
+        return TRUE;
+    case CTRL_CLOSE_EVENT:
+    case CTRL_LOGOFF_EVENT:
+    case CTRL_SHUTDOWN_EVENT:
+        QMetaObject::invokeMethod(qApp, &QCoreApplication::quit, Qt::QueuedConnection);
+        Sleep(3000);  // the process ends when this returns; give the main thread time to clean up
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
+}  // namespace
+
 int main(int argc, char *argv[])
 {
+    g_defaultMessageHandler = qInstallMessageHandler(messageHandler);
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(QStringLiteral("winq"));
     QGuiApplication::setApplicationVersion(QStringLiteral(WINQ_VERSION));
@@ -27,8 +68,13 @@ int main(int argc, char *argv[])
     const QCommandLineOption nameOption({QStringLiteral("c"), QStringLiteral("config")},
                                         QStringLiteral("Shell name under %USERPROFILE%\\.config\\winq."),
                                         QStringLiteral("name"));
-    parser.addOption(pathOption);
-    parser.addOption(nameOption);
+    const QCommandLineOption noWatchOption(QStringLiteral("no-watch"),
+                                           QStringLiteral("Do not reload when shell files change."));
+    const QCommandLineOption restoreTaskbarOption(
+        QStringLiteral("restore-taskbar"),
+        QStringLiteral("Restore the taskbar state saved by a previous run (e.g. after a crash) and exit."));
+    parser.addOptions({pathOption, nameOption, noWatchOption, restoreTaskbarOption});
+
     // QCommandLineParser::process() shows help/version/errors in a message box when no
     // console is attached (e.g. launched from WSL or a GUI). winq is a CLI too, so always print.
     if (!parser.parse(QCoreApplication::arguments())) {
@@ -41,6 +87,11 @@ int main(int argc, char *argv[])
     }
     if (parser.isSet(versionOption)) {
         std::printf("winq %s\n", WINQ_VERSION);
+        return 0;
+    }
+    if (parser.isSet(restoreTaskbarOption)) {
+        const bool restored = winq::TaskbarController::restoreSavedState();
+        std::printf("winq: %s\n", restored ? "taskbar state restored" : "no saved taskbar state");
         return 0;
     }
 
@@ -57,10 +108,15 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    QQmlApplicationEngine engine;
-    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
-                     [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
-    engine.load(QUrl::fromLocalFile(shell->entryFile));
+    SetConsoleCtrlHandler(consoleHandler, TRUE);
 
-    return app.exec();
+    int code = 1;
+    {
+        winq::ShellRuntime runtime(*shell, !parser.isSet(noWatchOption));
+        if (runtime.start())
+            code = app.exec();
+    }  // generations (windows, AppBars, Taskbar requests) are torn down here
+
+    winq::TaskbarController::restoreSavedState();
+    return code;
 }
