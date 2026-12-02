@@ -74,3 +74,24 @@ inline HWND realTaskbarWindow()
 inline std::atomic<bool> g_ownTaskbarCreatedBroadcast{false};
 
 }  // namespace winq
+
+namespace winq {
+
+// File name of the process owning a window, e.g. "SnippingTool.exe" (empty if unknown).
+inline QString processNameOf(HWND hwnd)
+{
+    DWORD pid = 0;
+    if (!hwnd || !GetWindowThreadProcessId(hwnd, &pid))
+        return {};
+    QString exe;
+    if (HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+        wchar_t path[MAX_PATH * 2];
+        DWORD size = DWORD(std::size(path));
+        if (QueryFullProcessImageNameW(p, 0, path, &size))
+            exe = QFileInfo(QString::fromWCharArray(path, int(size))).fileName();
+        CloseHandle(p);
+    }
+    return exe;
+}
+
+}  // namespace winq

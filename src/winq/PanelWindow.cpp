@@ -33,6 +33,15 @@ PanelWindow::PanelWindow(QObject *parent)
     , m_anchors(new PanelAnchors(this))
     , m_margins(new PanelMargins(this))
 {
+    m_fullscreenCheck.setInterval(1000);
+    connect(&m_fullscreenCheck, &QTimer::timeout, this, [this] {
+        if (foregroundIsFullscreen())
+            return;
+        qInfo() << "winq: full-screen app no longer in front; showing the panel again";
+        m_fullscreenCheck.stop();
+        m_fullscreenActive = false;
+        updateVisibility();
+    });
     connect(m_anchors, &PanelAnchors::changed, this, &PanelWindow::scheduleRelayout);
     connect(m_margins, &PanelMargins::changed, this, &PanelWindow::scheduleRelayout);
 }
@@ -57,6 +66,8 @@ void PanelWindow::takeOverFrom(ShellWindow *donor)
     auto *prev = static_cast<PanelWindow *>(donor);
     m_appBar.swap(prev->m_appBar);
     m_fullscreenActive = prev->m_fullscreenActive;
+    if (m_fullscreenActive)
+        m_fullscreenCheck.start();
 }
 
 void PanelWindow::setExclusiveZone(int zone)
@@ -78,6 +89,14 @@ void PanelWindow::setLayer(Layer layer)
         window()->setFlags(windowFlags());
 }
 
+void PanelWindow::setFullscreenIgnore(const QStringList &list)
+{
+    if (m_fullscreenIgnore == list)
+        return;
+    m_fullscreenIgnore = list;
+    emit fullscreenIgnoreChanged();
+}
+
 void PanelWindow::setHideOnFullscreen(bool hide)
 {
     if (m_hideOnFullscreen == hide)
@@ -96,6 +115,28 @@ Qt::WindowFlags PanelWindow::windowFlags() const
     else if (m_layer == Bottom)
         flags |= Qt::WindowStaysOnBottomHint;
     return flags;
+}
+
+bool PanelWindow::foregroundIsFullscreen() const
+{
+    const HWND fg = GetForegroundWindow();
+    if (!fg || isOwnWindow(fg))
+        return false;
+    wchar_t cls[64] = {};
+    GetClassNameW(fg, cls, 64);
+    // The desktop and the shell cover the monitor too, but are not full-screen apps.
+    if (!wcscmp(cls, L"Progman") || !wcscmp(cls, L"WorkerW") || !wcscmp(cls, L"Shell_TrayWnd"))
+        return false;
+    RECT r{};
+    if (!GetWindowRect(fg, &r))
+        return false;
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    const HWND self = hwnd();
+    if (!self || !GetMonitorInfoW(MonitorFromWindow(self, MONITOR_DEFAULTTONEAREST), &mi))
+        return false;
+    return r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top && r.right >= mi.rcMonitor.right
+           && r.bottom >= mi.rcMonitor.bottom;
 }
 
 bool PanelWindow::shouldShow() const
@@ -192,6 +233,9 @@ bool PanelWindow::handleNativeMessage(MSG *msg, qintptr *result)
             if (active && isOwnWindow(foreground)) {
                 qInfo().noquote() << "winq: ignoring full-screen notification for our own window" << describeWindow(foreground);
                 active = false;
+            } else if (active && m_fullscreenIgnore.contains(processNameOf(foreground), Qt::CaseInsensitive)) {
+                qInfo().noquote() << "winq: ignoring full-screen overlay" << describeWindow(foreground);
+                active = false;
             } else {
                 qInfo().noquote() << "winq: full-screen app" << (active ? "started:" : "ended") << (active ? describeWindow(foreground) : QString());
             }
@@ -199,6 +243,10 @@ bool PanelWindow::handleNativeMessage(MSG *msg, qintptr *result)
                 m_fullscreenActive = active;
                 updateVisibility();
             }
+            // Explorer does not always report the end (seen with the Snipping Tool overlay); check
+            // for ourselves while hidden.
+            if (m_fullscreenActive)
+                m_fullscreenCheck.start();
             break;
         }
         default:

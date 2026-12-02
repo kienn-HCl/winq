@@ -27,6 +27,9 @@ class NativeQuickWindow : public QQuickWindow
 
 public:
     std::function<bool(MSG *, qintptr *)> nativeHandler;
+    // Whether the window had a translucent color when its native surface was created. Qt picks
+    // an opaque or a translucent swap chain then, and keeps it.
+    bool createdTranslucent = false;
 
 protected:
     bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;

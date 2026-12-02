@@ -3,6 +3,9 @@
 #include "AppBar.h"
 #include "ShellWindow.h"
 
+#include <QStringList>
+#include <QTimer>
+
 namespace winq {
 
 class PanelAnchors : public QObject
@@ -68,6 +71,8 @@ class PanelWindow : public ShellWindow
     Q_PROPERTY(int exclusiveZone READ exclusiveZone WRITE setExclusiveZone NOTIFY exclusiveZoneChanged)
     Q_PROPERTY(Layer layer READ layer WRITE setLayer NOTIFY layerChanged)
     Q_PROPERTY(bool hideOnFullscreen READ hideOnFullscreen WRITE setHideOnFullscreen NOTIFY hideOnFullscreenChanged)
+    // Programs whose full-screen windows are overlays, not apps (screen capture tools by default).
+    Q_PROPERTY(QStringList fullscreenIgnore READ fullscreenIgnore WRITE setFullscreenIgnore NOTIFY fullscreenIgnoreChanged)
 
 public:
     enum Layer { Bottom, Normal, Top };
@@ -84,11 +89,14 @@ public:
     void setLayer(Layer layer);
     bool hideOnFullscreen() const { return m_hideOnFullscreen; }
     void setHideOnFullscreen(bool hide);
+    QStringList fullscreenIgnore() const { return m_fullscreenIgnore; }
+    void setFullscreenIgnore(const QStringList &list);
 
 signals:
     void exclusiveZoneChanged();
     void layerChanged();
     void hideOnFullscreenChanged();
+    void fullscreenIgnoreChanged();
 
 protected:
     Qt::WindowFlags windowFlags() const override;
@@ -101,6 +109,7 @@ protected:
 private:
     // Edge the AppBar attaches to, or -1 when the anchors don't name a single edge.
     int exclusiveEdge() const;
+    bool foregroundIsFullscreen() const;
 
     PanelAnchors *m_anchors;
     PanelMargins *m_margins;
@@ -109,6 +118,8 @@ private:
     Layer m_layer = Top;
     bool m_hideOnFullscreen = true;
     bool m_fullscreenActive = false;
+    QTimer m_fullscreenCheck;
+    QStringList m_fullscreenIgnore{QStringLiteral("SnippingTool.exe"), QStringLiteral("ScreenClippingHost.exe")};
 };
 
 }  // namespace winq

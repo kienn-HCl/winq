@@ -100,7 +100,11 @@ void PopupWindow::relayout()
     int edges = m_anchor->edges();
     int gravity = m_anchor->gravity();
     const int margin = m_anchor->margin();
-    const QRect bounds = screen->availableGeometry();
+    QRect bounds = screen->availableGeometry();
+    if (QQuickItem *b = m_anchor->bounds(); b && b->window()) {
+        const QPointF topLeft = b->mapToGlobal(QPointF(0, 0));
+        bounds &= QRect(topLeft.toPoint(), QSize(qRound(b->width()), qRound(b->height())));
+    }
 
     auto compute = [&](int e, int g) {
         return QRect(place(target.left(), target.right() + 1, e & kLeft, e & kRight, g & kLeft, g & kRight, w, margin),

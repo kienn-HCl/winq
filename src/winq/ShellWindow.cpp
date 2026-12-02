@@ -68,6 +68,10 @@ ShellWindow *ShellWindow::findDonor() const
             continue;
         if (nativeClass(w->metaObject()) != kind || w->targetScreen() != targetScreen())
             continue;
+        // A window first created opaque cannot become translucent (its swap chain stays opaque
+        // and transparent pixels come out black); use a new window in that case.
+        if (m_color.alpha() < 255 && !w->m_window->createdTranslucent)
+            continue;
         if (acceptsDonor(w))
             return w;
     }
@@ -222,6 +226,8 @@ void ShellWindow::componentComplete()
     emit heightChanged();
     m_window->setColor(m_color);
     m_window->setFlags(windowFlags());
+    if (!m_window->handle())
+        m_window->createdTranslucent = m_color.alpha() < 255;
     m_window->create();
     applyBackdrop();
     relayout();
@@ -316,6 +322,10 @@ void ShellWindow::applyBackdrop()
         DwmExtendFrameIntoClientArea(h, &margins);
     }
     DwmSetWindowAttribute(h, DWMWA_SYSTEMBACKDROP_TYPE, &type, sizeof(type));
+    // Shell windows appear and disappear at once; the fade of app windows would also show up
+    // half-transparent in screenshots taken while they hide.
+    const BOOL noTransitions = TRUE;
+    DwmSetWindowAttribute(h, DWMWA_TRANSITIONS_FORCEDISABLED, &noTransitions, sizeof(noTransitions));
 }
 
 }  // namespace winq

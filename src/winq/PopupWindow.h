@@ -14,6 +14,9 @@ class PopupAnchor : public QObject
     Q_PROPERTY(int edges READ edges WRITE setEdges NOTIFY changed)
     Q_PROPERTY(int gravity READ gravity WRITE setGravity NOTIFY changed)
     Q_PROPERTY(int margin READ margin WRITE setMargin NOTIFY changed)
+    // Keep the popup inside this item's area (in addition to the screen), e.g. along the straight
+    // part of a bar's edge for panels that join the bar.
+    Q_PROPERTY(QQuickItem *bounds READ bounds WRITE setBounds NOTIFY changed)
 
 public:
     using QObject::QObject;
@@ -25,6 +28,8 @@ public:
     void setGravity(int gravity) { if (m_gravity != gravity) { m_gravity = gravity; emit changed(); } }
     int margin() const { return m_margin; }
     void setMargin(int margin) { if (m_margin != margin) { m_margin = margin; emit changed(); } }
+    QQuickItem *bounds() const { return m_bounds; }
+    void setBounds(QQuickItem *bounds) { if (m_bounds != bounds) { m_bounds = bounds; emit changed(); } }
 
 signals:
     void changed();
@@ -34,6 +39,7 @@ private:
     int m_edges = 2;    // Edges.Bottom
     int m_gravity = 2;  // Edges.Bottom
     int m_margin = 4;
+    QPointer<QQuickItem> m_bounds;
 };
 
 // Popup attached to an item of another window, e.g. a menu under a bar button (FR-3.2).
