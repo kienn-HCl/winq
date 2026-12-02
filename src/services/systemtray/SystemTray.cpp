@@ -28,6 +28,7 @@ constexpr wchar_t kTrayClass[] = L"Shell_TrayWnd";
 constexpr DWORD kTraySignature = 0x34753423;
 constexpr ULONG_PTR kCopyDataTrayMessage = 1;
 constexpr int kRaiseIntervalMs = 1000;
+constexpr int kBroadcastDelayMs = 1500;
 
 // NOTIFYICONDATAW as sent to the tray: handles are 32-bit even in 64-bit processes.
 struct NotifyIconData32 {
@@ -213,21 +214,47 @@ private:
         SetWindowLongPtrW(m_hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
         SetPropW(m_hwnd, kWinqTrayProperty, reinterpret_cast<HANDLE>(1));
 
-        // Explorer re-asserts its own z-order; keep ours on top, and drop icons of dead windows.
+        // Explorer re-asserts its own z-order (e.g. when the taskbar shows or auto-hides), and
+        // while its window is in front apps talk to it directly and we miss their updates. Take
+        // the front back as soon as the z-order changes, and as a fallback every second.
+        s_instance = this;
+        m_reorderHook = SetWinEventHook(EVENT_OBJECT_REORDER, EVENT_OBJECT_REORDER, nullptr, &TrayHost::onReorder, 0, 0,
+                                        WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         connect(&m_timer, &QTimer::timeout, this, [this] {
-            SetWindowPos(m_hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            ensureInFront();
             pruneDeadIcons();
         });
         m_timer.start(kRaiseIntervalMs);
+        ensureInFront();
 
-        // Ask running apps to add their icons again (they do on "TaskbarCreated").
-        g_ownTaskbarCreatedBroadcast = true;
-        SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(L"TaskbarCreated"), 0, 0);
-        g_ownTaskbarCreatedBroadcast = false;
+        // Ask running apps to add their icons again (they do on "TaskbarCreated"). Wait a moment
+        // first: a shell that also auto-hides the taskbar makes Explorer re-assert its z-order
+        // right now, and the apps' follow-up messages would go to Explorer instead of us.
+        QTimer::singleShot(kBroadcastDelayMs, this, [this] {
+            ensureInFront();
+            g_ownTaskbarCreatedBroadcast = true;
+            SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(L"TaskbarCreated"), 0, 0);
+            g_ownTaskbarCreatedBroadcast = false;
+        });
+    }
+
+    void ensureInFront()
+    {
+        if (m_hwnd && FindWindowW(kTrayClass, nullptr) != m_hwnd)
+            SetWindowPos(m_hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+
+    static void CALLBACK onReorder(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD)
+    {
+        if (s_instance)
+            s_instance->ensureInFront();
     }
 
     ~TrayHost() override
     {
+        s_instance = nullptr;
+        if (m_reorderHook)
+            UnhookWinEvent(m_reorderHook);
         if (m_hwnd) {
             SetWindowLongPtrW(m_hwnd, GWLP_USERDATA, 0);
             RemovePropW(m_hwnd, kWinqTrayProperty);
@@ -423,6 +450,8 @@ private:
             emit changed();
     }
 
+    static inline TrayHost *s_instance = nullptr;
+    HWINEVENTHOOK m_reorderHook = nullptr;
     bool m_debug = qEnvironmentVariableIsSet("WINQ_TRAY_DEBUG");
     HWND m_hwnd = nullptr;
     QTimer m_timer;
