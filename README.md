@@ -4,7 +4,7 @@ Windows 向けの宣言的シェル基盤。QML でバー・ランチャー・�
 
 winq 自身はバーやランチャーを持たない。ウィンドウ型 (画面端に張り付くパネルなど)・サービス (音量・メディア・WM の状態など)・ユーティリティを QML の型として提供し、その上のシェルはユーザーが書く (`examples/` にサンプルを置く予定)。
 
-> 開発初期 (Phase 2: 画面端のパネル、ホットリロード、各種サービスまで)。設計は [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) を参照。
+> 開発初期 (Phase 3: パネル、ホットリロード、各種サービス、ランチャー用の部品まで)。設計は [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) を参照。
 
 ## 使い方
 
@@ -14,6 +14,22 @@ winq -c <name>                  # %USERPROFILE%\.config\winq\<name>\shell.qml �
 winq                            # %USERPROFILE%\.config\winq\default\shell.qml を起動
 winq --restore-taskbar          # 強制終了などで残ったタスクバーの設定を元に戻す
 ```
+
+起動中のシェルは `winqc` で操作する (シェルの `IpcHandler` で公開した関数を呼べる):
+
+```powershell
+winqc ipc list                              # 公開中の関数の一覧
+winqc ipc call launcher toggle              # 関数を呼ぶ
+winqc -p examples\launcher ipc call launcher toggle   # シェルが複数起動しているときは -c / -p で指定
+winqc reload / winqc quit / winqc shells
+```
+
+## サンプル
+
+- `examples/bar`: ワークスペース (emakiWM)・前面ウィンドウのタイトル・メディア・音量・ネットワーク・バッテリー・時計のバー。
+  `vertical: true` で左端の縦バーになる
+- `examples/launcher`: アプリと emakiWM のウィンドウを一緒に検索するランチャー (ローマ字でかなに一致)。
+  emakiWM のキーバインドから開く: `"$mod+d" = "spawn winqc -p <このディレクトリ> ipc call launcher toggle"`
 
 ## ビルド
 

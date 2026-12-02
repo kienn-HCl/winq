@@ -94,7 +94,7 @@ signals:
 protected:
     bool isComplete() const { return m_complete; }
     HWND hwnd() const;
-    QScreen *targetScreen() const;
+    virtual QScreen *targetScreen() const;
 
     // Set Qt window flags before the native window is created.
     virtual Qt::WindowFlags windowFlags() const;

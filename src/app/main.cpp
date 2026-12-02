@@ -1,8 +1,12 @@
 #include "ShellLocator.h"
+#include "IpcServer.h"
+#include "Paths.h"
+#include "ShellId.h"
 #include "ShellRuntime.h"
 #include "Taskbar.h"
 
 #include <QCommandLineParser>
+#include <QDir>
 #include <QGuiApplication>
 #include <QMetaObject>
 #include <QtQml/qqmlextensionplugin.h>
@@ -19,6 +23,7 @@ Q_IMPORT_QML_PLUGIN(Winq_Services_AudioPlugin)
 Q_IMPORT_QML_PLUGIN(Winq_Services_MediaPlugin)
 Q_IMPORT_QML_PLUGIN(Winq_Services_NetworkPlugin)
 Q_IMPORT_QML_PLUGIN(Winq_Services_SystemThemePlugin)
+Q_IMPORT_QML_PLUGIN(Winq_Services_AppsPlugin)
 
 namespace {
 
@@ -115,11 +120,20 @@ int main(int argc, char *argv[])
         return 1;
     }
 
+    // The id names the IPC pipe and the state directory (shared with winqc).
+    const std::wstring shellId = winq::shellIdForDirectory(QDir::toNativeSeparators(shell->directory).toStdWString());
+    winq::Paths::setShell(shell->directory, QString::fromStdWString(shellId));
+
     SetConsoleCtrlHandler(consoleHandler, TRUE);
 
     int code = 1;
     {
         winq::ShellRuntime runtime(*shell, !parser.isSet(noWatchOption));
+        winq::IpcServer ipc(winq::pipeNameForShellId(shellId), &runtime);
+        if (!ipc.start()) {
+            std::fprintf(stderr, "winq: %ls is already running (control it with winqc)\n", shellId.c_str());
+            return 0;
+        }
         if (runtime.start())
             code = app.exec();
     }  // generations (windows, AppBars, Taskbar requests) are torn down here

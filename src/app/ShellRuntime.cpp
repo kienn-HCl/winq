@@ -6,6 +6,8 @@
 #include <QFileInfo>
 #include <QQmlComponent>
 #include <QQmlEngine>
+
+#include "IconProvider.h"
 #include <QUrl>
 
 namespace winq {
@@ -70,6 +72,7 @@ std::unique_ptr<ShellRuntime::Generation> ShellRuntime::load()
 
     auto gen = std::make_unique<Generation>();
     gen->engine = std::make_unique<QQmlEngine>();
+    gen->engine->addImageProvider(QStringLiteral("icon"), new IconProvider);  // engine takes ownership
     connect(gen->engine.get(), &QQmlEngine::quit, qApp, &QCoreApplication::quit, Qt::QueuedConnection);
     connect(gen->engine.get(), &QQmlEngine::exit, qApp, &QCoreApplication::exit, Qt::QueuedConnection);
 

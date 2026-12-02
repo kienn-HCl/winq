@@ -4,12 +4,14 @@ qt_add_executable(winq
     ShellLocator.h
     ShellRuntime.cpp
     ShellRuntime.h
+    IpcServer.cpp
+    IpcServer.h
 )
 
 get_property(winq_service_targets GLOBAL PROPERTY WINQ_SERVICE_TARGETS)
 target_link_libraries(winq PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick
-    winqmodule winqmoduleplugin
+    winqmodule winqmoduleplugin winqcommon
     ${winq_service_targets}
 )
 

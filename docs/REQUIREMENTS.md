@@ -67,8 +67,10 @@ winq 自身はバーやランチャーの概念を持たず、ウィンドウ型
   1. `winq -p <path>`: ディレクトリ (中の `shell.qml`) または `.qml` ファイルを直接指定
   2. `winq -c <name>`: `%USERPROFILE%\.config\winq\<name>\shell.qml`
   3. 引数なし: `%USERPROFILE%\.config\winq\default\shell.qml`
-- FR-1.2 シェルごとに単一インスタンスとする (シェルの絶対パスから作った名前付きミューテックス)。
-  同じシェルを二重起動したときは、既存のインスタンスへ処理を任せて終了する
+- FR-1.2 シェルごとに単一インスタンスとする。IPC の名前付きパイプの最初のインスタンスを `FILE_FLAG_FIRST_PIPE_INSTANCE` で
+  作り、それをロックを兼ねる。同じシェルを二重起動したときは「already running」と表示して終了する。
+  シェル ID は `<ディレクトリ名>-<正規化した絶対パスの FNV-1a ハッシュ>` (例: `launcher-1a2b3c4d`)。winq と winqc で共通の
+  Qt に依存しないヘッダ (`src/common/ShellId.h`) で計算する
 - FR-1.3 シェルごとに状態ディレクトリ `%LOCALAPPDATA%\winq\<シェル ID>\` を用意し、QML へ `Paths.state` として渡す。
   シェルディレクトリ (git 管理を想定) には書き込まない
 - FR-1.4 ログは `%LOCALAPPDATA%\winq\<シェル ID>\winq.log` と標準エラーへ出す。QML の `console.log` も含める
@@ -148,17 +150,21 @@ winq 自身はバーやランチャーの概念を持たず、ウィンドウ型
 ### FR-6 IPC と CLI
 
 - FR-6.1 シェルごとに名前付きパイプ `\\.\pipe\winq-<シェル ID>` で IPC サーバーを持つ。
-  emakiWM と同じく `PIPE_UNLIMITED_INSTANCES` + 接続ごとのスレッドで処理する
+  1 接続 1 リクエスト。リクエストは JSON 1 行 (`{"cmd":"call","target":...,"function":...,"args":[...]}` / `list` / `reload` / `quit`)、
+  応答は `OK\n<結果>` または `ERR\n<メッセージ>`。リクエストは GUI スレッドで処理し、5 秒で打ち切る。`PIPE_REJECT_REMOTE_CLIENTS`
 - FR-6.2 シェルは `IpcHandler { target: "<名前>"; function f(arg: string) {...} }` で関数を公開する。
-  引数と戻り値は string / int / real / bool に限る
+  引数は文字列で渡し、JavaScript 経由で呼ぶので型付きの引数 (`a: int`) は QML と同じ規則で変換される。
+  戻り値は文字列ならそのまま、オブジェクトや配列は JSON で返す
 - FR-6.3 CLI `winqc`:
   ```
   winqc ipc list                       # 公開中のターゲットと関数の一覧
   winqc ipc call <target> <fn> [args]  # 関数の呼び出し (戻り値を標準出力へ)
   winqc reload                         # 再読み込み
   winqc quit                           # 終了
+  winqc shells                         # 起動中のシェル ID の一覧
   winqc -c <name> ... / -p <path> ...  # 対象シェルの指定 (省略時は起動中のものが 1 つならそれ)
   ```
+  winqc は Qt を使わない Win32 だけの小さなプログラムにする (キーを押すたびに起動されるため)
 - FR-6.4 呼び出し元 (例: emakiWM の `spawn winqc ipc call launcher toggle`) は前面化の権利を持たないことが多い。
   このため前面化は `OverlayWindow.activate()` 側で回避策を使って行う (FR-3.3)
 
@@ -202,14 +208,16 @@ winq 自身はバーやランチャーの概念を持たず、ウィンドウ型
 
 - FR-9.1 `Fuzzy.match(query, text)` / `Fuzzy.filter(query, model, roles)`: fzf 風のあいまい一致とスコア付け、一致位置の取得
 - FR-9.2 日本語対応: IME をオフにしたローマ字入力でかな・カナに一致させる (`memo` → 「メモ帳」)。
-  漢字の読みへの一致は当面見送る (§11)
+  漢字の読みへの一致は当面見送る (§11)。かな経由の一致は、かな 1 文字がローマ字 2 文字前後に当たるため、
+  入力した文字数に合わせて点数を補正する。入力途中の末尾のローマ字 (`mem` の `m`) は外して照合する
 - FR-9.3 `Frecency { store: "<名前>" }`: 選ばれた項目の利用頻度と最近の利用を記録し、スコアを返す。状態ディレクトリへ保存する
 - FR-9.4 検索は大量の項目 (数千件) でも 1 打鍵 16ms 以内に返す。必要ならワーカースレッドで行う
 
 ### FR-10 画像プロバイダ
 
-- FR-10.1 `image://icon/<パス or AUMID>?size=N`: ファイル・exe・ショートカット・ストアアプリのアイコン (`IShellItemImageFactory`)
-- FR-10.2 `image://hwnd/<hwnd>?size=N`: ウィンドウのアイコン
+- FR-10.1 `image://icon/app/<AppsFolder の解析名>` / `image://icon/file/<パス>`: アプリ・ファイル・exe・ショートカットのアイコン
+  (`IShellItemImageFactory`)。大きさは `sourceSize` で指定する
+- FR-10.2 `image://icon/hwnd/<0x...>`: ウィンドウのアイコン (`WM_GETICON`)
 - FR-10.3 取得したアイコンはメモリ上にキャッシュする
 
 ## 4. 非機能要件
@@ -374,6 +382,10 @@ emakiWM 側:
 ### Phase 3: ランチャーを作れる段階
 - `OverlayWindow` (前面化の回避策・IME)、`IpcHandler` + `winqc`、`Apps`、`Fuzzy` / ローマ字かな変換 / `Frecency`、画像プロバイダ
 - `examples/launcher` を作り、emakiWM のキーバインドから開く
+- 状況 (2026-12-02): 実装済み。winqc からの関数呼び出し・一覧・再読み込み・終了、二重起動の防止、ターミナルが前面にある
+  状態から `winqc` で開いたランチャーがキーボードフォーカスを取れること (呼び出しから前面化まで約 150ms)、
+  IME オフでのローマ字入力、`memo` でメモ帳が 1 位に来ること、Esc でフォーカスが元に戻ることを確認済み。
+  `Apps` の一覧取得は debug ビルドで約 3 秒 (バックグラウンドで実行)
 
 ### Phase 4: ポップアップと仕上げ
 - `PopupWindow`、`PersistentProperties`、世代をまたいだウィンドウの再利用、エラーのオーバーレイ表示、自動起動
