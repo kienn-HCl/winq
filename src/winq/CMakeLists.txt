@@ -6,9 +6,11 @@ qt_add_qml_module(winqmodule
     SOURCES
         AppBar.cpp AppBar.h
         PanelWindow.cpp PanelWindow.h
+        ShellProcess.cpp ShellProcess.h
         Screens.cpp Screens.h
         ShellRoot.cpp ShellRoot.h
         ShellWindow.cpp ShellWindow.h
+        SystemClock.cpp SystemClock.h
         Taskbar.cpp Taskbar.h
         Variants.cpp Variants.h
 )

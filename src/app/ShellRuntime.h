@@ -31,11 +31,14 @@ private:
     struct Generation;
     std::unique_ptr<Generation> load();
     void rewatch();
+    void onDirectoryChanged();
+    QStringList sourceFiles(QStringList *directories) const;
 
     ShellLocation m_shell;
     std::unique_ptr<Generation> m_current;
     QFileSystemWatcher m_watcher;
     QTimer m_debounce;
+    QStringList m_sourceFiles;
     bool m_watch;
     int m_generationCount = 0;
 };

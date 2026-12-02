@@ -1,0 +1,2 @@
+winq_add_service(SystemTheme SystemTheme.cpp SystemTheme.h)
+target_link_libraries(winq_service_SystemTheme PRIVATE windowsapp)

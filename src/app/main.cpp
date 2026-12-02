@@ -12,6 +12,13 @@
 #include <windows.h>
 
 Q_IMPORT_QML_PLUGIN(WinqPlugin)
+Q_IMPORT_QML_PLUGIN(Winq_Services_EmakiWMPlugin)
+Q_IMPORT_QML_PLUGIN(Winq_Services_ActiveWindowPlugin)
+Q_IMPORT_QML_PLUGIN(Winq_Services_PowerPlugin)
+Q_IMPORT_QML_PLUGIN(Winq_Services_AudioPlugin)
+Q_IMPORT_QML_PLUGIN(Winq_Services_MediaPlugin)
+Q_IMPORT_QML_PLUGIN(Winq_Services_NetworkPlugin)
+Q_IMPORT_QML_PLUGIN(Winq_Services_SystemThemePlugin)
 
 namespace {
 
@@ -117,6 +124,6 @@ int main(int argc, char *argv[])
             code = app.exec();
     }  // generations (windows, AppBars, Taskbar requests) are torn down here
 
-    winq::TaskbarController::restoreSavedState();
+    winq::TaskbarController::instance().shutdown();
     return code;
 }

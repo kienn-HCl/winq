@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDirIterator>
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QUrl>
@@ -37,7 +38,7 @@ ShellRuntime::ShellRuntime(ShellLocation shell, bool watch, QObject *parent)
     m_debounce.setInterval(kDebounceMs);
     connect(&m_debounce, &QTimer::timeout, this, &ShellRuntime::reload);
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, &m_debounce, qOverload<>(&QTimer::start));
-    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, &m_debounce, qOverload<>(&QTimer::start));
+    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, &ShellRuntime::onDirectoryChanged);
 }
 
 ShellRuntime::~ShellRuntime() = default;
@@ -93,6 +94,55 @@ std::unique_ptr<ShellRuntime::Generation> ShellRuntime::load()
     return gen;
 }
 
+namespace {
+
+// Only these trigger a reload. Logs, caches and other files a shell may write next to its
+// QML must not, or writing them would reload the shell in a loop.
+bool isSourceFile(const QFileInfo &info)
+{
+    static const QStringList suffixes{QStringLiteral("qml"), QStringLiteral("js"), QStringLiteral("mjs")};
+    return info.fileName() == QLatin1String("qmldir")
+        || suffixes.contains(info.suffix(), Qt::CaseInsensitive);
+}
+
+bool isHidden(const QString &root, const QString &path)
+{
+    // Skip hidden trees such as .git.
+    return QDir(root).relativeFilePath(path).split(QLatin1Char('/')).first().startsWith(QLatin1Char('.'));
+}
+
+}  // namespace
+
+QStringList ShellRuntime::sourceFiles(QStringList *directories) const
+{
+    QStringList files;
+    if (directories)
+        *directories = {m_shell.directory};
+    QDirIterator it(m_shell.directory, QDir::AllEntries | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+    while (it.hasNext() && files.size() < kMaxWatchedPaths) {
+        const QString path = it.next();
+        if (isHidden(m_shell.directory, path))
+            continue;
+        const QFileInfo info = it.fileInfo();
+        if (info.isDir()) {
+            if (directories)
+                *directories << path;
+        } else if (isSourceFile(info)) {
+            files << path;
+        }
+    }
+    files.sort();
+    return files;
+}
+
+void ShellRuntime::onDirectoryChanged()
+{
+    // A file was added, removed or renamed somewhere. Reload only if the set of source files
+    // changed (an editor replacing a file shows up here too, and as fileChanged).
+    if (sourceFiles(nullptr) != m_sourceFiles)
+        m_debounce.start();
+}
+
 void ShellRuntime::rewatch()
 {
     // Editors often save by replacing the file, which drops the watch; re-add everything.
@@ -100,16 +150,9 @@ void ShellRuntime::rewatch()
     if (!old.isEmpty())
         m_watcher.removePaths(old);
 
-    QStringList paths{m_shell.directory};
-    QDirIterator it(m_shell.directory, QDir::AllEntries | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
-    while (it.hasNext() && paths.size() < kMaxWatchedPaths) {
-        const QString path = it.next();
-        // Skip hidden trees such as .git.
-        if (QDir(m_shell.directory).relativeFilePath(path).split(QLatin1Char('/')).first().startsWith(QLatin1Char('.')))
-            continue;
-        paths << path;
-    }
-    m_watcher.addPaths(paths);
+    QStringList directories;
+    m_sourceFiles = sourceFiles(&directories);
+    m_watcher.addPaths(directories + m_sourceFiles);
 }
 
 }  // namespace winq

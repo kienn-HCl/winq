@@ -1,6 +1,9 @@
 #pragma once
 
 #include <QObject>
+
+
+#include <thread>
 #include <QtQml/qqmlregistration.h>
 
 namespace winq {
@@ -18,11 +21,18 @@ public:
 
     void acquireAutoHide();
     void releaseAutoHide();
+    // At exit: wait for a pending change, then restore. Blocking on purpose.
+    void shutdown();
     // Restore the saved state (if any). Safe to call repeatedly.
     static bool restoreSavedState();
 
 private:
     TaskbarController() = default;
+    ~TaskbarController() { joinWorker(); }
+    static void applyAutoHide();
+    void joinWorker();
+
+    std::thread m_worker;
     int m_autoHideRequests = 0;
 };
 

@@ -76,8 +76,10 @@ winq 自身はバーやランチャーの概念を持たず、ウィンドウ型
 
 ### FR-2 QML ランタイムとホットリロード
 
-- FR-2.1 シェルディレクトリ以下の `.qml` / `.js` / `qmldir` / アセットの変更を `QFileSystemWatcher` で検知し、
-  デバウンス (既定 100ms) してから再読み込みする
+- FR-2.1 シェルディレクトリ以下の `.qml` / `.js` / `.mjs` / `qmldir` の変更を `QFileSystemWatcher` で検知し、
+  デバウンス (既定 100ms) してから再読み込みする。それ以外のファイル (ログ・キャッシュなど) は監視しない。
+  シェルが自分のディレクトリに書いたファイルで再読み込みが起き、それがまた書き込む、というループになるため。
+  ディレクトリの変化 (追加・削除・名前変更) は、対象ファイルの一覧が変わったときだけ再読み込みにつなげる
 - FR-2.2 再読み込みは「新しい世代を作り、成功したら古い世代を破棄する」。
   新しい世代の読み込みが失敗したら古い世代を残したまま、エラーをオーバーレイ表示 + ログ出力する
   (Phase 1 ではログ出力のみ)。世代ごとに `QQmlEngine` を作り直す。`clearComponentCache()` は生きているオブジェクトの
@@ -163,7 +165,8 @@ winq 自身はバーやランチャーの概念を持たず、ウィンドウ型
 ### FR-7 ユーティリティ
 
 - FR-7.1 `Process`: コマンドを起動し、標準出力を行ごと (`onLine`) または JSON 行ごと (`onJson`) に受け取る。
-  `running` で起動・停止し、終了コードを受け取れる。サービスで足りない機能を外部スクリプトで補うための仕組み
+  `running` で起動・停止し、終了コードを受け取れる。サービスで足りない機能を外部スクリプトで補うための仕組み。
+  出力の文字コードは `encoding: Process.Utf8` (既定) または `Process.System` (Shift_JIS などの ANSI コードページ)
 - FR-7.2 `Timer` (Qt 標準)、`SystemClock` (秒・分の境界に合わせて更新し、無駄に起きない)
 - FR-7.3 `FileView`: ファイルを読み込み、変更を監視する (JSON ならパース済みで受け取れる)
 - FR-7.4 `Paths`: `config` (シェルディレクトリ) / `state` / `cache` / ユーザーのホームなど
@@ -178,12 +181,13 @@ winq 自身はバーやランチャーの概念を持たず、ウィンドウ型
 
 | サービス | 主な内容 | 実装 | Phase |
 |---|---|---|---|
-| `EmakiWM` | モニタ・ワークスペース・フォーカス窓の状態、ウィンドウ一覧、コマンド送信 | `\\.\pipe\emakiwm` の `subscribe` / `windows` / 各コマンド | 2 |
-| `Audio` | 既定デバイスの音量・ミュート・デバイス一覧と切替、アプリごとの音量 | Core Audio (`IMMDeviceEnumerator`, `IAudioEndpointVolume`, `IAudioSessionManager2`) | 2 |
-| `Media` | 再生中のメディア情報・サムネイル・再生操作 | WinRT `GlobalSystemMediaTransportControlsSessionManager` | 2 |
-| `Power` | バッテリー残量・充電状態・電源プラン | `Windows.Devices.Power` / `GetSystemPowerStatus` | 2 |
-| `Network` | 接続状態・種類・SSID・信号強度 | `Windows.Networking.Connectivity`、WLAN API | 2 |
-| `SystemTheme` | アクセントカラー、ダーク/ライト、壁紙のパス | WinRT `UISettings`、`SystemParametersInfo` | 2 |
+| `EmakiWM` | モニタ・ワークスペース・フォーカス窓の状態、コマンド送信。モニタごとの表示は `EmakiWMMonitor { screen: ... }` で宣言的に書く (関数呼び出しはバインディングで再評価されないため) | `\\.\pipe\emakiwm` の `subscribe` + コマンドごとの接続。切断時は自動で再接続 | 2 |
+| `ActiveWindow` | 前面ウィンドウのタイトル・exe・クラス名。タイトル変更 (ブラウザのタブ切替など) にも追従する | `SetWinEventHook` (`EVENT_SYSTEM_FOREGROUND` / `EVENT_OBJECT_NAMECHANGE`)。WM に依存しない | 2 |
+| `Audio` | 既定の出力 (`sink`)・入力 (`source`) の音量・ミュート (読み書き)、デバイス一覧。既定デバイスの切替は非公開 API (`IPolicyConfig`) が必要なため提供しない。アプリごとの音量 (`IAudioSessionManager2`) は後回し | Core Audio (`IMMDeviceEnumerator`, `IAudioEndpointVolume`) | 2 |
+| `Media` | 現在のセッションのメディア情報・サムネイル (`artUrl` は data: URL)・再生操作・再生位置 | WinRT `GlobalSystemMediaTransportControlsSessionManager` | 2 |
+| `Power` | バッテリー残量・充電状態・電源接続・省電力モード | `GetSystemPowerStatus` + `RegisterPowerSettingNotification` | 2 |
+| `Network` | 接続状態・種類・SSID・信号強度。Windows 11 24H2 以降は位置情報へのアクセスがオフだと SSID が取れない | `Windows.Networking.Connectivity`。信号強度は変化通知がないため Wi-Fi 接続中だけ 30 秒ごとに取得 | 2 |
+| `SystemTheme` | アクセントカラー (7 段階)、ダーク/ライト (アプリ・システム別)、透明効果、壁紙のパス | WinRT `UISettings`、レジストリ、`SystemParametersInfo`。`WM_SETTINGCHANGE` で更新 | 2 |
 | `Apps` | インストール済みアプリ一覧 (Win32 + ストアアプリ)、アイコン、起動 | `FOLDERID_AppsFolder` の列挙 (AUMID 付き) | 3 |
 | `Notifications` | 通知の一覧・消去 | WinRT `UserNotificationListener` (package identity が必要) | 5 |
 | `SystemTray` | トレイアイコン一覧・クリックの転送 | `Shell_TrayWnd` クラスのウィンドウで `Shell_NotifyIcon` を受ける (YASB 方式) | 5 |
@@ -339,6 +343,12 @@ emakiWM 側:
 11. **タスクバーが下部にないと自動非表示にできない**: FR-5.1 参照
 12. **Qt の "invalid geometry" 警告**: AppBar として自分の領域を確保したパネルは作業領域の外に出るため、
     Qt のレンダーループが表示のたびに警告を出す。無害なのでメッセージハンドラで捨てている
+13. **Explorer を待つ呼び出し**: `ABM_SETSTATE` などは Explorer の応答を同期的に待ち、Explorer や他のウィンドウが
+    忙しいと数秒かかる (実測で 0.4〜6 秒)。起動時のタスクバーの自動非表示はワーカースレッドで行う
+14. **`Process.h` というファイル名は使えない**: Windows はファイル名の大文字小文字を区別しないため、インクルードパスに
+    `Process.h` があると C ランタイムの `<process.h>` を隠し、`<thread>` がコンパイルできなくなる
+15. **WinRT のヘッダは Qt より先にインクルードする**: Qt のキーワードマクロ (`signals` / `slots` / `emit`) が
+    WinRT のヘッダに入り込まないようにするため
 
 ## 7. 実装フェーズ計画
 
@@ -357,6 +367,9 @@ emakiWM 側:
 ### Phase 2: バーとして使える段階
 - サービス: `EmakiWM` / `Audio` / `Media` / `Power` / `Network` / `SystemTheme`、`SystemClock`、`Process`
 - `examples/bar` を日常的に使い始める
+- 状況 (2026-12-02): 実装済み。`ActiveWindow` を追加 (前面ウィンドウのタイトル表示用)。全サービスで実際の値が取れること、
+  `examples/bar` が横 (上端) と縦 (左端、`vertical: true`) の両方で表示できることを確認済み。`Media` は Firefox の再生で
+  状態・操作可否・長さ・サムネイル (PNG) の取得を確認。音量の書き込みは「現在値を書き戻す」形でのみ確認
 
 ### Phase 3: ランチャーを作れる段階
 - `OverlayWindow` (前面化の回避策・IME)、`IpcHandler` + `winqc`、`Apps`、`Fuzzy` / ローマ字かな変換 / `Frecency`、画像プロバイダ

@@ -4,7 +4,7 @@ Windows 向けの宣言的シェル基盤。QML でバー・ランチャー・�
 
 winq 自身はバーやランチャーを持たない。ウィンドウ型 (画面端に張り付くパネルなど)・サービス (音量・メディア・WM の状態など)・ユーティリティを QML の型として提供し、その上のシェルはユーザーが書く (`examples/` にサンプルを置く予定)。
 
-> 開発初期 (Phase 1: 画面端のパネルとホットリロードまで)。設計は [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) を参照。
+> 開発初期 (Phase 2: 画面端のパネル、ホットリロード、各種サービスまで)。設計は [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) を参照。
 
 ## 使い方
 

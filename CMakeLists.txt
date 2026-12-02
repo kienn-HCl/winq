@@ -21,5 +21,7 @@ if(MSVC)
     add_compile_options(/W4 /permissive- /utf-8)
 endif()
 
+add_subdirectory(src/common)
 add_subdirectory(src/winq)
+add_subdirectory(src/services)
 add_subdirectory(src/app)
