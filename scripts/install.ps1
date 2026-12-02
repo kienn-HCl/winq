@@ -36,12 +36,13 @@ Copy-Item (Join-Path $build 'winq.exe'), (Join-Path $build 'winqc.exe'), (Join-P
 
 # Qt DLLs, plugins and the QML modules imported by the examples and scripts/deploy/imports.qml.
 $windeployqt = Join-Path $env:WINQ_QT_DIR 'bin\windeployqt.exe'
-& $windeployqt --release --no-translations --no-system-d3d-compiler `
+& $windeployqt --release --no-translations --no-system-d3d-compiler --no-compiler-runtime `
     --qmldir (Join-Path $repo 'examples') --qmldir (Join-Path $PSScriptRoot 'deploy') `
     --dir $Prefix (Join-Path $Prefix 'winq.exe') | Out-Null
 if ($LASTEXITCODE) { throw "windeployqt failed ($LASTEXITCODE)" }
 
-# MSVC runtime next to the executables (app-local), so no redistributable install is needed.
+# MSVC runtime DLLs next to the executables (app-local), so no redistributable install is needed
+# (hence --no-compiler-runtime above: windeployqt would otherwise add the vc_redist installer).
 $crt = Get-ChildItem (Join-Path $env:VCToolsRedistDir 'x64') -Directory -Filter 'Microsoft.VC*.CRT' | Select-Object -First 1
 if ($crt) { Copy-Item (Join-Path $crt.FullName '*.dll') $Prefix -Force }
 
