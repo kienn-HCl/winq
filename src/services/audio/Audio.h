@@ -6,6 +6,8 @@
 
 #include <memory>
 
+#include "AudioSession.h"
+
 namespace winq {
 
 struct AudioEndpointPrivate;
@@ -51,8 +53,8 @@ private:
     bool m_muted = false;
 };
 
-// Default output (sink) and input (source), plus the list of active devices.
-// Choosing the default device needs an undocumented Windows interface and is not offered.
+// Default output (sink) and input (source), the list of active devices, and per-application
+// volume (sessions) on the default output.
 class Audio : public QObject
 {
     Q_OBJECT
@@ -62,6 +64,8 @@ class Audio : public QObject
     Q_PROPERTY(winq::AudioEndpoint *source READ source CONSTANT)
     Q_PROPERTY(QVariantList sinks READ sinks NOTIFY devicesChanged)
     Q_PROPERTY(QVariantList sources READ sources NOTIFY devicesChanged)
+    // Per-application volume on the default output device (like the Windows volume mixer).
+    Q_PROPERTY(QList<winq::AudioSession *> sessions READ sessions NOTIFY sessionsChanged)
 
 public:
     explicit Audio(QObject *parent = nullptr);
@@ -71,12 +75,20 @@ public:
     AudioEndpoint *source() const { return m_source; }
     QVariantList sinks() const { return m_sinks; }
     QVariantList sources() const { return m_sources; }
+    QList<AudioSession *> sessions() const { return m_sessions; }
+
+    // Make a device (id from sinks / sources) the default for all roles. Uses the undocumented
+    // IPolicyConfig interface (as EarTrumpet and SoundSwitch do); false if Windows refuses.
+    Q_INVOKABLE bool setDefaultSink(const QString &id);
+    Q_INVOKABLE bool setDefaultSource(const QString &id);
 
     void refreshDefaults();
     void refreshDevices();
+    void addSession(void *control);  // IAudioSessionControl2*, GUI thread
 
 signals:
     void devicesChanged();
+    void sessionsChanged();
 
 private:
     std::unique_ptr<AudioPrivate> d;
@@ -84,6 +96,12 @@ private:
     AudioEndpoint *m_source;
     QVariantList m_sinks;
     QVariantList m_sources;
+    QList<AudioSession *> m_sessions;
+    QString m_sessionDeviceId;
+
+    void refreshSessions(void *device);  // IMMDevice* of the default output, or nullptr
+    void removeSession(AudioSession *session);
+    bool setDefault(const QString &id);
 };
 
 }  // namespace winq

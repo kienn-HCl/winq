@@ -16,6 +16,37 @@ namespace {
 QMutex g_cacheMutex;
 QCache<QString, QImage> g_cache(512);
 
+// The shell hands out 32-bit DIB sections whose rows run top-down for some icons and bottom-up
+// for others; read the orientation from the section itself (QImage::fromHBITMAP flips some of
+// them, e.g. Firefox).
+QImage imageFromShellBitmap(HBITMAP bitmap)
+{
+    DIBSECTION ds{};
+    if (GetObjectW(bitmap, sizeof(ds), &ds) != sizeof(ds) || ds.dsBm.bmBitsPixel != 32 || !ds.dsBm.bmBits)
+        return QImage::fromHBITMAP(bitmap);
+    const int w = ds.dsBm.bmWidth;
+    const int h = qAbs(ds.dsBm.bmHeight);
+    const bool bottomUp = ds.dsBmih.biHeight > 0;
+    QImage image(w, h, QImage::Format_ARGB32_Premultiplied);
+    const auto *bits = static_cast<const uchar *>(ds.dsBm.bmBits);
+    bool anyAlpha = false;
+    for (int y = 0; y < h; ++y) {
+        const uchar *src = bits + qsizetype(bottomUp ? h - 1 - y : y) * ds.dsBm.bmWidthBytes;
+        memcpy(image.scanLine(y), src, size_t(w) * 4);
+        for (int x = 0; x < w && !anyAlpha; ++x)
+            anyAlpha = src[x * 4 + 3] != 0;
+    }
+    // Icons without an alpha channel come with alpha 0 everywhere: treat them as opaque.
+    if (!anyAlpha) {
+        for (int y = 0; y < h; ++y) {
+            auto *line = reinterpret_cast<QRgb *>(image.scanLine(y));
+            for (int x = 0; x < w; ++x)
+                line[x] |= 0xff000000u;
+        }
+    }
+    return image;
+}
+
 QImage shellItemIcon(const QString &parsingName, int size)
 {
     IShellItemImageFactory *factory = nullptr;
@@ -25,7 +56,7 @@ QImage shellItemIcon(const QString &parsingName, int size)
     QImage image;
     HBITMAP bitmap = nullptr;
     if (SUCCEEDED(factory->GetImage(SIZE{size, size}, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, &bitmap))) {
-        image = QImage::fromHBITMAP(bitmap);
+        image = imageFromShellBitmap(bitmap);
         DeleteObject(bitmap);
     }
     factory->Release();
