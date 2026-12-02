@@ -9,6 +9,7 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QScreen>
+#include <QSet>
 #include <QTimer>
 
 #include <map>
@@ -255,8 +256,13 @@ private:
             else
                 result = send(real, wParam, cds);
         }
-        if (cds && cds->dwData == kCopyDataTrayMessage && cds->cbData >= offsetof(TrayMessage, nid) + sizeof(DWORD) * 6)
-            onTrayMessage(*static_cast<const TrayMessage *>(cds->lpData), cds->cbData);
+        if (cds && cds->dwData == kCopyDataTrayMessage && cds->cbData >= offsetof(TrayMessage, nid) + sizeof(DWORD) * 6) {
+            // We adopted an icon from a bare modify and cannot route clicks to it (no callback
+            // message). Explorer did apply the modify, but tell the app it failed: the usual
+            // reaction is to add the icon again, with everything we need. Asked once per icon.
+            if (onTrayMessage(*static_cast<const TrayMessage *>(cds->lpData), cds->cbData) && result)
+                return FALSE;
+        }
         return result;
     }
 
@@ -318,10 +324,12 @@ private:
         return result;
     }
 
-    void onTrayMessage(const TrayMessage &msg, DWORD size)
+    // Returns true when the app should be asked to add the icon again (see onCopyData).
+    bool onTrayMessage(const TrayMessage &msg, DWORD size)
     {
         if (msg.signature != kTraySignature)
-            return;
+            return false;
+        bool askReAdd = false;
         const NotifyIconData32 &nid = msg.nid;
         const DWORD nidSize = qMin<DWORD>(nid.cbSize, size - DWORD(offsetof(TrayMessage, nid)));
         auto has = [&](size_t fieldEnd) { return nidSize >= fieldEnd; };
@@ -355,6 +363,10 @@ private:
                 // apps don't receive our broadcast). Adopt it, if it carries an icon.
                 if (msg.message == NIM_MODIFY && !((nid.uFlags & NIF_ICON) && nid.hIcon))
                     break;
+                if (msg.message == NIM_MODIFY && !(nid.uFlags & NIF_MESSAGE) && !m_askedReAdd.contains(key)) {
+                    m_askedReAdd.insert(key);
+                    askReAdd = true;
+                }
                 TrayIcon icon;
                 icon.key = key;
                 icon.order = ++m_order;
@@ -393,6 +405,7 @@ private:
         }
         if (changedSomething)
             emit changed();
+        return askReAdd;
     }
 
     void pruneDeadIcons()
@@ -414,6 +427,7 @@ private:
     HWND m_hwnd = nullptr;
     QTimer m_timer;
     std::map<QString, TrayIcon> m_icons;
+    QSet<QString> m_askedReAdd;
     quint64 m_order = 0;
 };
 
