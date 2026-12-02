@@ -1,6 +1,9 @@
 #include "PanelWindow.h"
 
+#include <QDebug>
 #include <QScreen>
+
+#include "WindowInfo.h"
 #include <QtGui/qscreen_platform.h>
 
 #include <cmath>
@@ -182,7 +185,16 @@ bool PanelWindow::handleNativeMessage(MSG *msg, qintptr *result)
             scheduleRelayout();
             break;
         case ABN_FULLSCREENAPP: {
-            const bool active = msg->lParam != 0;
+            bool active = msg->lParam != 0;
+            const HWND foreground = GetForegroundWindow();
+            // Our own full-screen overlay (a launcher) counts as a full-screen app to Explorer;
+            // the bar must not hide for it.
+            if (active && isOwnWindow(foreground)) {
+                qInfo().noquote() << "winq: ignoring full-screen notification for our own window" << describeWindow(foreground);
+                active = false;
+            } else {
+                qInfo().noquote() << "winq: full-screen app" << (active ? "started:" : "ended") << (active ? describeWindow(foreground) : QString());
+            }
             if (active != m_fullscreenActive) {
                 m_fullscreenActive = active;
                 updateVisibility();

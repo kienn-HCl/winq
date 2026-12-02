@@ -23,6 +23,7 @@ winqc ipc list                              # 公開中の関数の一覧
 winqc ipc call launcher toggle              # 関数を呼ぶ
 winqc -p examples\launcher ipc call launcher toggle   # シェルが複数起動しているときは -c / -p で指定
 winqc reload / winqc quit / winqc shells
+winqcw ipc call launcher toggle             # コンソールを作らない版。キーバインドからはこちら (出力なし)
 ```
 
 ## サンプル
@@ -30,7 +31,7 @@ winqc reload / winqc quit / winqc shells
 - `examples/bar`: ワークスペース (emakiWM)・前面ウィンドウのタイトル・メディア・音量・ネットワーク・バッテリー・時計のバー。
   `vertical: true` で左端の縦バーになる
 - `examples/launcher`: アプリと emakiWM のウィンドウを一緒に検索するランチャー (ローマ字でかなに一致)。
-  emakiWM のキーバインドから開く: `"$mod+d" = "spawn winqc -p <このディレクトリ> ipc call launcher toggle"`
+  emakiWM のキーバインドから開く: `"$mod+d" = "spawn winqcw -p <このディレクトリ> ipc call launcher toggle"`
 
 ## ビルド
 

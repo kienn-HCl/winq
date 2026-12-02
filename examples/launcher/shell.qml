@@ -2,7 +2,7 @@
 // ranked by how often/recently you picked them.
 //
 // Open it from emakiWM (config.toml):
-//   "$mod+d" = "spawn winqc -p <path to this directory> ipc call launcher toggle"
+//   "$mod+d" = "spawn winqcw -p <path to this directory> ipc call launcher toggle"
 import QtQuick
 import Winq
 import Winq.Services.Apps

@@ -1,6 +1,7 @@
-// winqc: talk to a running winq over its named pipe (FR-6.3).
+// winqc / winqcw: talk to a running winq over its named pipe (FR-6.3).
+// winqcw is built from this file without a console (WINQC_NO_CONSOLE) for key bindings.
 // Plain Win32 without Qt so that it starts instantly: it is spawned on every key press
-// (e.g. emakiWM `spawn winqc ipc call launcher toggle`).
+// (e.g. emakiWM `spawn winqcw ipc call launcher toggle`).
 
 #include "ShellId.h"
 
@@ -26,6 +27,11 @@ constexpr wchar_t kUsage[] =
 
 void writeOut(HANDLE h, const std::wstring &text)
 {
+#ifdef WINQC_NO_CONSOLE
+    (void)h;
+    (void)text;
+    return;
+#endif
     DWORD mode = 0;
     DWORD written = 0;
     if (GetConsoleMode(h, &mode)) {

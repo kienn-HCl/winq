@@ -32,7 +32,7 @@ if ($running) {
 }
 
 New-Item -ItemType Directory -Force $Prefix | Out-Null
-Copy-Item (Join-Path $build 'winq.exe'), (Join-Path $build 'winqc.exe') $Prefix -Force
+Copy-Item (Join-Path $build 'winq.exe'), (Join-Path $build 'winqc.exe'), (Join-Path $build 'winqcw.exe') $Prefix -Force
 
 # Qt DLLs, plugins and the QML modules imported by the examples and scripts/deploy/imports.qml.
 $windeployqt = Join-Path $env:WINQ_QT_DIR 'bin\windeployqt.exe'

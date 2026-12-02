@@ -24,5 +24,5 @@ qt_add_qml_module(winqmodule
 )
 
 target_include_directories(winqmodule PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(winqmodule PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+target_link_libraries(winqmodule PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick winqcommon)
 target_link_libraries(winqmodule PRIVATE dwmapi imm32 ole32 shell32 user32)

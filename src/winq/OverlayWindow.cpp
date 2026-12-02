@@ -1,6 +1,9 @@
 #include "OverlayWindow.h"
 
 #include <QCursor>
+#include <QDebug>
+
+#include "WindowInfo.h"
 #include <QGuiApplication>
 #include <QTimer>
 
@@ -16,15 +19,19 @@ namespace {
 // attaching to the foreground thread's input queue (same approach as emakiWM).
 bool forceForeground(HWND hwnd)
 {
-    if (SetForegroundWindow(hwnd) && GetForegroundWindow() == hwnd)
+    if (SetForegroundWindow(hwnd) && GetForegroundWindow() == hwnd) {
+        qInfo() << "winq: overlay took the foreground directly";
         return true;
+    }
 
     INPUT input{};
     input.type = INPUT_MOUSE;
     input.mi.dwFlags = MOUSEEVENTF_MOVE;  // dx = dy = 0: nothing visible happens
     SendInput(1, &input, sizeof(input));
-    if (SetForegroundWindow(hwnd) && GetForegroundWindow() == hwnd)
+    if (SetForegroundWindow(hwnd) && GetForegroundWindow() == hwnd) {
+        qInfo() << "winq: overlay took the foreground after a synthetic input";
         return true;
+    }
 
     const HWND foreground = GetForegroundWindow();
     const DWORD foregroundThread = foreground ? GetWindowThreadProcessId(foreground, nullptr) : 0;
@@ -33,6 +40,7 @@ bool forceForeground(HWND hwnd)
         BringWindowToTop(hwnd);
         SetForegroundWindow(hwnd);
         AttachThreadInput(thisThread, foregroundThread, FALSE);  // always detach
+        qInfo() << "winq: overlay used AttachThreadInput; foreground is ours:" << (GetForegroundWindow() == hwnd);
     }
     return GetForegroundWindow() == hwnd;
 }
@@ -51,8 +59,10 @@ void OverlayWindow::connectWindow()
     ShellWindow::connectWindow();
     trackWindowConnection(connect(window(), &QWindow::activeChanged, this, [this] {
         emit activeChanged();
-        if (!window()->isActive() && window()->isVisible())
+        if (!window()->isActive() && window()->isVisible()) {
+            qInfo().noquote() << "winq: overlay lost focus to" << describeWindow(GetForegroundWindow());
             emit deactivated();
+        }
     }));
     // Qt re-enables the IME whenever a text field gets focus; re-apply our choice after it.
     trackWindowConnection(connect(window(), &QWindow::focusObjectChanged, this, [this] {
@@ -146,8 +156,8 @@ void OverlayWindow::activate()
     setVisible(true);  // shows and places the window (ShellWindow::updateVisibility)
     relayout();
     if (!m_clickThrough) {
-        if (HWND h = hwnd())
-            forceForeground(h);
+        if (HWND h = hwnd(); h && !forceForeground(h))
+            qInfo().noquote() << "winq: overlay could not take the foreground from" << describeWindow(GetForegroundWindow());
         window()->requestActivate();
         applyIme();
     }
