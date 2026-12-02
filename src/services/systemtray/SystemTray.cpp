@@ -12,6 +12,7 @@
 #include <QTimer>
 
 #include <map>
+#include <vector>
 
 #include <windows.h>
 #include <objbase.h>
@@ -249,12 +250,35 @@ private:
         if (const HWND real = realTaskbarWindow()) {
             if (cds && cds->dwData == kCopyDataAppBarMessage && cds->cbData == sizeof(AppBarMessage64))
                 result = forwardAppBarMessage(real, wParam, *static_cast<const AppBarMessage64 *>(cds->lpData));
+            else if (isTrayAdd(cds))
+                result = forwardTrayAdd(real, wParam, cds);
             else
                 result = send(real, wParam, cds);
         }
         if (cds && cds->dwData == kCopyDataTrayMessage && cds->cbData >= offsetof(TrayMessage, nid) + sizeof(DWORD) * 6)
             onTrayMessage(*static_cast<const TrayMessage *>(cds->lpData), cds->cbData);
         return result;
+    }
+
+    static bool isTrayAdd(const COPYDATASTRUCT *cds)
+    {
+        return cds && cds->dwData == kCopyDataTrayMessage && cds->cbData >= offsetof(TrayMessage, nid)
+               && static_cast<const TrayMessage *>(cds->lpData)->signature == kTraySignature
+               && static_cast<const TrayMessage *>(cds->lpData)->message == NIM_ADD;
+    }
+
+    // After our "TaskbarCreated" apps re-add icons Explorer still has (it did not restart), and
+    // Explorer rejects the duplicate. Some apps (e.g. WireGuard) then abandon setting up the
+    // icon. Make the add idempotent: if Explorer refuses it, apply it as a modify instead.
+    static LRESULT forwardTrayAdd(HWND real, WPARAM wParam, COPYDATASTRUCT *cds)
+    {
+        const LRESULT added = send(real, wParam, cds);
+        if (added)
+            return added;
+        std::vector<char> copy(static_cast<const char *>(cds->lpData), static_cast<const char *>(cds->lpData) + cds->cbData);
+        reinterpret_cast<TrayMessage *>(copy.data())->message = NIM_MODIFY;
+        COPYDATASTRUCT modify{cds->dwData, cds->cbData, copy.data()};
+        return send(real, wParam, &modify);
     }
 
     static LRESULT send(HWND real, WPARAM wParam, COPYDATASTRUCT *cds)
@@ -313,14 +337,24 @@ private:
             key = QStringLiteral("%1:%2").arg(quintptr(hwnd), 0, 16).arg(nid.uID);
         }
 
+        if (m_debug) {
+            DWORD pid = 0;
+            GetWindowThreadProcessId(hwnd, &pid);
+            qInfo().noquote() << "SystemTray: NIM" << msg.message << "from" << processExe(pid) << "key" << key << "flags" << Qt::hex << nid.uFlags
+                              << "state" << nid.dwState << "/" << nid.dwStateMask << "icon" << nid.hIcon << Qt::dec << "size" << nidSize;
+        }
+
         bool changedSomething = false;
         switch (msg.message) {
         case NIM_ADD:
         case NIM_MODIFY: {
             auto it = m_icons.find(key);
             if (it == m_icons.end()) {
-                if (msg.message == NIM_MODIFY)
-                    break;  // unknown icon; the app will add it
+                // A modify for an icon we never saw added still describes a live icon: it was added
+                // before winq started and the app did not re-add it on "TaskbarCreated" (elevated
+                // apps don't receive our broadcast). Adopt it, if it carries an icon.
+                if (msg.message == NIM_MODIFY && !((nid.uFlags & NIF_ICON) && nid.hIcon))
+                    break;
                 TrayIcon icon;
                 icon.key = key;
                 icon.order = ++m_order;
@@ -376,6 +410,7 @@ private:
             emit changed();
     }
 
+    bool m_debug = qEnvironmentVariableIsSet("WINQ_TRAY_DEBUG");
     HWND m_hwnd = nullptr;
     QTimer m_timer;
     std::map<QString, TrayIcon> m_icons;
