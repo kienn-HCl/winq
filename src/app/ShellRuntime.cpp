@@ -8,6 +8,7 @@
 #include <QQmlEngine>
 
 #include "IconProvider.h"
+#include "ShellWindow.h"
 #include <QUrl>
 
 namespace winq {
@@ -50,7 +51,8 @@ bool ShellRuntime::start()
     m_current = load();
     if (m_watch)
         rewatch();
-    return m_current != nullptr;
+    // While watching, a broken shell is not fatal: show the error and wait for a fix.
+    return m_current != nullptr || m_watch;
 }
 
 void ShellRuntime::reload()
@@ -58,7 +60,7 @@ void ShellRuntime::reload()
     auto next = load();
     if (next) {
         m_current = std::move(next);  // destroys the previous generation
-    } else {
+    } else if (m_current) {
         qWarning().noquote() << "winq: reload failed; keeping the previous generation";
     }
     if (m_watch)
@@ -76,20 +78,28 @@ std::unique_ptr<ShellRuntime::Generation> ShellRuntime::load()
     connect(gen->engine.get(), &QQmlEngine::quit, qApp, &QCoreApplication::quit, Qt::QueuedConnection);
     connect(gen->engine.get(), &QQmlEngine::exit, qApp, &QCoreApplication::exit, Qt::QueuedConnection);
 
+    ShellWindow::setCreatingGeneration(m_generationCount + 1);
     QQmlComponent component(gen->engine.get(), QUrl::fromLocalFile(m_shell.entryFile),
                             QQmlComponent::PreferSynchronous);
-    if (component.isError()) {
-        for (const auto &e : component.errors())
+    auto fail = [&] {
+        QStringList messages;
+        for (const auto &e : component.errors()) {
             qWarning().noquote() << e.toString();
+            messages << e.toString();
+        }
+        m_errors.show(messages.join(QLatin1Char('\n')));
+    };
+    if (component.isError()) {
+        fail();
         return nullptr;
     }
 
     gen->root = component.create();
     if (!gen->root) {
-        for (const auto &e : component.errors())
-            qWarning().noquote() << e.toString();
+        fail();
         return nullptr;
     }
+    m_errors.hide();
     QQmlEngine::setObjectOwnership(gen->root, QQmlEngine::CppOwnership);
 
     ++m_generationCount;

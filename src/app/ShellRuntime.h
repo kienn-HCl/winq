@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ErrorOverlay.h"
 #include "ShellLocator.h"
 
 #include <QFileSystemWatcher>
@@ -39,6 +40,7 @@ private:
     QFileSystemWatcher m_watcher;
     QTimer m_debounce;
     QStringList m_sourceFiles;
+    ErrorOverlay m_errors;
     bool m_watch;
     int m_generationCount = 0;
 };

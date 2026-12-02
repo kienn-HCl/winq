@@ -6,7 +6,11 @@
 #include "Taskbar.h"
 
 #include <QCommandLineParser>
+#include <QDateTime>
 #include <QDir>
+#include <QFile>
+#include <QMutex>
+#include <QSettings>
 #include <QGuiApplication>
 #include <QMetaObject>
 #include <QtQml/qqmlextensionplugin.h>
@@ -28,6 +32,23 @@ Q_IMPORT_QML_PLUGIN(Winq_Services_AppsPlugin)
 namespace {
 
 QtMessageHandler g_defaultMessageHandler = nullptr;
+QMutex g_logMutex;
+QFile *g_logFile = nullptr;  // Paths.state/winq.log once the shell is known (FR-1.4)
+
+void openLogFile()
+{
+    const QString path = QDir(winq::Paths::stateDirectory()).absoluteFilePath(QStringLiteral("winq.log"));
+    // Keep the previous run's log as winq.log.1.
+    QFile::remove(path + QStringLiteral(".1"));
+    QFile::rename(path, path + QStringLiteral(".1"));
+    auto *file = new QFile(path);
+    if (file->open(QIODevice::WriteOnly | QIODevice::Text)) {
+        QMutexLocker lock(&g_logMutex);
+        g_logFile = file;
+    } else {
+        delete file;
+    }
+}
 
 // Qt's render loop warns about "invalid geometry" whenever a window lies outside the screen's
 // work area. A panel that reserves its own strip as an AppBar always does, so drop that one.
@@ -37,6 +58,15 @@ void messageHandler(QtMsgType type, const QMessageLogContext &context, const QSt
         && message.contains(QLatin1String("invalid geometry")))
         return;
     g_defaultMessageHandler(type, context, message);
+
+    QMutexLocker lock(&g_logMutex);  // services log from worker threads too
+    if (g_logFile) {
+        static const char *levels[] = {"debug", "warning", "critical", "fatal", "info"};
+        const QByteArray line = QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd hh:mm:ss.zzz")).toUtf8()
+                                + ' ' + levels[qBound(0, int(type), 4)] + ' ' + message.toUtf8() + '\n';
+        g_logFile->write(line);
+        g_logFile->flush();
+    }
 }
 
 // Ctrl+C / closing the console: quit through the event loop so windows unregister their
@@ -57,6 +87,28 @@ BOOL WINAPI consoleHandler(DWORD type)
     default:
         return FALSE;
     }
+}
+
+// HKCU Run entry "winq-<shell id>" (FR-1.5).
+int setAutostart(const QString &mode, const QString &shellId, const QString &directory)
+{
+    QSettings run(QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"),
+                  QSettings::NativeFormat);
+    const QString name = QStringLiteral("winq-") + shellId;
+    if (mode == QLatin1String("on")) {
+        const QString command = QStringLiteral("\"%1\" -p \"%2\"").arg(
+            QDir::toNativeSeparators(QCoreApplication::applicationFilePath()), QDir::toNativeSeparators(directory));
+        run.setValue(name, command);
+        std::printf("winq: autostart on: %s\n", qPrintable(command));
+        return 0;
+    }
+    if (mode == QLatin1String("off")) {
+        run.remove(name);
+        std::printf("winq: autostart off\n");
+        return 0;
+    }
+    std::fprintf(stderr, "winq: --autostart takes on or off\n");
+    return 2;
 }
 
 }  // namespace
@@ -85,7 +137,11 @@ int main(int argc, char *argv[])
     const QCommandLineOption restoreTaskbarOption(
         QStringLiteral("restore-taskbar"),
         QStringLiteral("Restore the taskbar state saved by a previous run (e.g. after a crash) and exit."));
-    parser.addOptions({pathOption, nameOption, noWatchOption, restoreTaskbarOption});
+    const QCommandLineOption autostartOption(
+        QStringLiteral("autostart"),
+        QStringLiteral("Start this shell at sign-in (on) or stop doing so (off), then exit."),
+        QStringLiteral("on|off"));
+    parser.addOptions({pathOption, nameOption, noWatchOption, restoreTaskbarOption, autostartOption});
 
     // QCommandLineParser::process() shows help/version/errors in a message box when no
     // console is attached (e.g. launched from WSL or a GUI). winq is a CLI too, so always print.
@@ -123,6 +179,11 @@ int main(int argc, char *argv[])
     // The id names the IPC pipe and the state directory (shared with winqc).
     const std::wstring shellId = winq::shellIdForDirectory(QDir::toNativeSeparators(shell->directory).toStdWString());
     winq::Paths::setShell(shell->directory, QString::fromStdWString(shellId));
+
+    if (parser.isSet(autostartOption))
+        return setAutostart(parser.value(autostartOption), QString::fromStdWString(shellId), shell->directory);
+
+    openLogFile();
 
     SetConsoleCtrlHandler(consoleHandler, TRUE);
 

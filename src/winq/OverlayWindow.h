@@ -49,6 +49,7 @@ protected:
     Qt::WindowFlags windowFlags() const override;
     void relayout() override;
     QScreen *targetScreen() const override;
+    void connectWindow() override;
 
 private:
     void applyIme();

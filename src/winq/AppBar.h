@@ -2,6 +2,8 @@
 
 #include <QPoint>
 
+#include <utility>
+
 #include <windows.h>
 #include <shellapi.h>
 
@@ -31,6 +33,13 @@ public:
     void remove();
     // Explorer restarted: the registration is gone without ABM_REMOVE.
     void forget();
+    // Hand the registration to another owner (the window it belongs to moved too).
+    void swap(AppBar &other)
+    {
+        std::swap(m_hwnd, other.m_hwnd);
+        std::swap(m_lastRect, other.m_lastRect);
+        std::swap(m_lastEdge, other.m_lastEdge);
+    }
 
     // Forward WM_ACTIVATE / WM_WINDOWPOSCHANGED as the AppBar protocol requires.
     void notifyActivate();

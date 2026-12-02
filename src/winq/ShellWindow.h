@@ -78,6 +78,9 @@ public:
 
     QQuickWindow *window() const { return m_window.get(); }
 
+    // Set by the runtime before creating a generation, so windows know which one they belong to.
+    static void setCreatingGeneration(int generation) { s_creatingGeneration = generation; }
+
     void classBegin() override {}
     void componentComplete() override;
 
@@ -105,6 +108,19 @@ protected:
     // Whether the window should currently be shown (the user asked for it and nothing hides it).
     virtual bool shouldShow() const { return m_visible; }
 
+    // Window reuse across reloads (FR-2.4): a new window takes over the native window of a
+    // matching window from an older generation, so bars don't flicker and AppBars stay put.
+    virtual bool acceptsDonor(const ShellWindow *donor) const { Q_UNUSED(donor); return true; }
+    // Move native state that belongs to the HWND (e.g. the AppBar registration).
+    virtual void takeOverFrom(ShellWindow *donor) { Q_UNUSED(donor); }
+    // (Re)connect to the current native window. Overrides must call the base.
+    virtual void connectWindow();
+    void trackWindowConnection(const QMetaObject::Connection &c) { m_windowConnections << c; }
+    bool isDonated() const { return m_donated; }
+    ShellWindow *donor() const { return m_donor; }
+    // If this generation is discarded while the donor still exists, hand the window back.
+    void returnToDonor();
+
     void scheduleRelayout();
     void updateVisibility();
     void applyBackdrop();
@@ -115,8 +131,17 @@ private:
     static QObject *dataAt(QQmlListProperty<QObject> *list, qsizetype index);
     static void dataClear(QQmlListProperty<QObject> *list);
     void watchScreen(QScreen *screen);
+    ShellWindow *findDonor() const;
+    void swapWindowWith(ShellWindow *other);
+
+    static inline int s_creatingGeneration = 0;
 
     std::unique_ptr<NativeQuickWindow> m_window;
+    QList<QMetaObject::Connection> m_windowConnections;
+    QPointer<ShellWindow> m_donor;
+    QColor m_color = Qt::transparent;
+    int m_generation = 0;
+    bool m_donated = false;
     QList<QObject *> m_data;
     QPointer<ShellScreen> m_screen;
     QPointer<QScreen> m_watchedScreen;

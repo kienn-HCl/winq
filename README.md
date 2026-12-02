@@ -4,7 +4,7 @@ Windows 向けの宣言的シェル基盤。QML でバー・ランチャー・�
 
 winq 自身はバーやランチャーを持たない。ウィンドウ型 (画面端に張り付くパネルなど)・サービス (音量・メディア・WM の状態など)・ユーティリティを QML の型として提供し、その上のシェルはユーザーが書く (`examples/` にサンプルを置く予定)。
 
-> 開発初期 (Phase 3: パネル、ホットリロード、各種サービス、ランチャー用の部品まで)。設計は [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) を参照。
+> 開発初期 (Phase 4: パネル・ポップアップ・オーバーレイ、ホットリロード、各種サービス、ランチャー用の部品まで)。設計は [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) を参照。
 
 ## 使い方
 
@@ -13,6 +13,7 @@ winq -p <ディレクトリ or .qml>   # シェルを直接指定して起動
 winq -c <name>                  # %USERPROFILE%\.config\winq\<name>\shell.qml を起動
 winq                            # %USERPROFILE%\.config\winq\default\shell.qml を起動
 winq --restore-taskbar          # 強制終了などで残ったタスクバーの設定を元に戻す
+winq -p <dir> --autostart on    # サインイン時に起動する (off で解除)
 ```
 
 起動中のシェルは `winqc` で操作する (シェルの `IpcHandler` で公開した関数を呼べる):

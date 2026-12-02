@@ -17,22 +17,98 @@ bool NativeQuickWindow::nativeEvent(const QByteArray &eventType, void *message, 
     return QQuickWindow::nativeEvent(eventType, message, result);
 }
 
+namespace {
+
+// Every live window of every generation, for window reuse across reloads.
+QList<ShellWindow *> &liveWindows()
+{
+    static QList<ShellWindow *> list;
+    return list;
+}
+
+// The C++ class behind a window (QML components derived from PanelWindow etc. get their own
+// metaobject per engine, so compare the first non-QML ancestor).
+const QMetaObject *nativeClass(const QMetaObject *mo)
+{
+    while (mo && QByteArray(mo->className()).contains("_QML"))
+        mo = mo->superClass();
+    return mo;
+}
+
+}  // namespace
+
 ShellWindow::ShellWindow(QObject *parent)
     : QObject(parent)
     , m_window(std::make_unique<NativeQuickWindow>())
+    , m_generation(s_creatingGeneration)
 {
     // Alpha buffer so `color: "transparent"` and backdrops show through.
     QSurfaceFormat format = m_window->format();
     format.setAlphaBufferSize(8);
     m_window->setFormat(format);
-    m_window->setColor(Qt::transparent);
-    m_window->nativeHandler = [this](MSG *msg, qintptr *result) { return handleNativeMessage(msg, result); };
-
-    connect(m_window.get(), &QWindow::widthChanged, this, &ShellWindow::widthChanged);
-    connect(m_window.get(), &QWindow::heightChanged, this, &ShellWindow::heightChanged);
+    m_window->setColor(m_color);
+    liveWindows().append(this);
 }
 
-ShellWindow::~ShellWindow() = default;
+ShellWindow::~ShellWindow()
+{
+    returnToDonor();
+    liveWindows().removeAll(this);
+    for (const auto &c : std::as_const(m_windowConnections))
+        disconnect(c);
+    if (m_window)
+        m_window->nativeHandler = nullptr;
+}
+
+ShellWindow *ShellWindow::findDonor() const
+{
+    const QMetaObject *kind = nativeClass(metaObject());
+    for (ShellWindow *w : std::as_const(liveWindows())) {
+        if (w == this || w->m_donated || !w->m_complete || w->m_generation >= m_generation)
+            continue;
+        if (nativeClass(w->metaObject()) != kind || w->targetScreen() != targetScreen())
+            continue;
+        if (acceptsDonor(w))
+            return w;
+    }
+    return nullptr;
+}
+
+void ShellWindow::swapWindowWith(ShellWindow *other)
+{
+    // Exchange the visual contents, then the native windows themselves.
+    QQuickItem *mine = m_window->contentItem();
+    QQuickItem *theirs = other->m_window->contentItem();
+    const QList<QQuickItem *> myItems = mine->childItems();
+    const QList<QQuickItem *> theirItems = theirs->childItems();
+    for (QQuickItem *item : theirItems)
+        item->setParentItem(mine);
+    for (QQuickItem *item : myItems)
+        item->setParentItem(theirs);
+    std::swap(m_window, other->m_window);
+}
+
+void ShellWindow::returnToDonor()
+{
+    ShellWindow *prev = m_donor;
+    m_donor = nullptr;
+    if (!prev || !prev->m_donated)
+        return;
+    swapWindowWith(prev);
+    prev->m_donated = false;
+    prev->connectWindow();
+    prev->updateVisibility();
+}
+
+void ShellWindow::connectWindow()
+{
+    for (const auto &c : std::as_const(m_windowConnections))
+        disconnect(c);
+    m_windowConnections.clear();
+    m_window->nativeHandler = [this](MSG *msg, qintptr *result) { return handleNativeMessage(msg, result); };
+    m_windowConnections << connect(m_window.get(), &QWindow::widthChanged, this, &ShellWindow::widthChanged)
+                        << connect(m_window.get(), &QWindow::heightChanged, this, &ShellWindow::heightChanged);
+}
 
 void ShellWindow::setVisible(bool visible)
 {
@@ -43,13 +119,15 @@ void ShellWindow::setVisible(bool visible)
     updateVisibility();
 }
 
-QColor ShellWindow::color() const { return m_window->color(); }
+QColor ShellWindow::color() const { return m_color; }
 
 void ShellWindow::setColor(const QColor &color)
 {
-    if (m_window->color() == color)
+    if (m_color == color)
         return;
-    m_window->setColor(color);
+    m_color = color;
+    if (!m_donated)
+        m_window->setColor(color);
     emit colorChanged();
 }
 
@@ -129,6 +207,20 @@ void ShellWindow::dataClear(QQmlListProperty<QObject> *list)
 void ShellWindow::componentComplete()
 {
     m_complete = true;
+    if (ShellWindow *prev = findDonor()) {
+        swapWindowWith(prev);
+        for (const auto &c : std::as_const(prev->m_windowConnections))
+            disconnect(c);
+        prev->m_windowConnections.clear();
+        prev->m_window->nativeHandler = nullptr;
+        prev->m_donated = true;
+        m_donor = prev;
+        takeOverFrom(prev);
+    }
+    connectWindow();
+    emit widthChanged();
+    emit heightChanged();
+    m_window->setColor(m_color);
     m_window->setFlags(windowFlags());
     m_window->create();
     applyBackdrop();
@@ -164,7 +256,7 @@ bool ShellWindow::handleNativeMessage(MSG *msg, qintptr *result)
 
 void ShellWindow::scheduleRelayout()
 {
-    if (!m_complete || m_relayoutPending)
+    if (!m_complete || m_donated || m_relayoutPending)
         return;
     m_relayoutPending = true;
     // Coalesce bursts of property changes into a single placement.
@@ -192,7 +284,7 @@ void ShellWindow::watchScreen(QScreen *screen)
 
 void ShellWindow::updateVisibility()
 {
-    if (!m_complete)
+    if (!m_complete || m_donated)
         return;
     const bool show = shouldShow();
     if (show == m_window->isVisible())
@@ -209,7 +301,7 @@ void ShellWindow::updateVisibility()
 void ShellWindow::applyBackdrop()
 {
     HWND h = hwnd();
-    if (!h)
+    if (!h || m_donated)
         return;
     // DWMWA_SYSTEMBACKDROP_TYPE values: 1 = none, 2 = Mica, 3 = Acrylic (Windows 11 22H2+).
     int type = 1;

@@ -95,6 +95,8 @@ protected:
     bool handleNativeMessage(MSG *msg, qintptr *result) override;
     void relayout() override;
     bool shouldShow() const override;
+    bool acceptsDonor(const ShellWindow *donor) const override;
+    void takeOverFrom(ShellWindow *donor) override;
 
 private:
     // Edge the AppBar attaches to, or -1 when the anchors don't name a single edge.

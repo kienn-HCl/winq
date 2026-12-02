@@ -44,16 +44,21 @@ OverlayWindow::OverlayWindow(QObject *parent)
 {
     // Hidden until activate().
     setVisible(false);
-    connect(window(), &QWindow::activeChanged, this, [this] {
+}
+
+void OverlayWindow::connectWindow()
+{
+    ShellWindow::connectWindow();
+    trackWindowConnection(connect(window(), &QWindow::activeChanged, this, [this] {
         emit activeChanged();
         if (!window()->isActive() && window()->isVisible())
             emit deactivated();
-    });
+    }));
     // Qt re-enables the IME whenever a text field gets focus; re-apply our choice after it.
-    connect(window(), &QWindow::focusObjectChanged, this, [this] {
+    trackWindowConnection(connect(window(), &QWindow::focusObjectChanged, this, [this] {
         if (!m_imeEnabled)
             QTimer::singleShot(0, this, &OverlayWindow::applyIme);
-    });
+    }));
 }
 
 void OverlayWindow::setFill(bool fill)
@@ -88,7 +93,7 @@ void OverlayWindow::setClickThrough(bool on)
         return;
     m_clickThrough = on;
     emit clickThroughChanged();
-    if (isComplete())
+    if (isComplete() && !isDonated())
         window()->setFlags(windowFlags());
 }
 
@@ -114,7 +119,7 @@ QScreen *OverlayWindow::targetScreen() const
 
 void OverlayWindow::relayout()
 {
-    if (!isComplete())
+    if (!isComplete() || isDonated())
         return;
     QScreen *screen = targetScreen();
     if (!screen)

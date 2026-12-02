@@ -6,6 +6,8 @@ qt_add_executable(winq
     ShellRuntime.h
     IpcServer.cpp
     IpcServer.h
+    ErrorOverlay.cpp
+    ErrorOverlay.h
 )
 
 get_property(winq_service_targets GLOBAL PROPERTY WINQ_SERVICE_TARGETS)

@@ -11,6 +11,8 @@ qt_add_qml_module(winqmodule
         IpcHandler.cpp IpcHandler.h
         OverlayWindow.cpp OverlayWindow.h
         PanelWindow.cpp PanelWindow.h
+        PersistentProperties.cpp PersistentProperties.h
+        PopupWindow.cpp PopupWindow.h
         Paths.cpp Paths.h
         ShellProcess.cpp ShellProcess.h
         Screens.cpp Screens.h

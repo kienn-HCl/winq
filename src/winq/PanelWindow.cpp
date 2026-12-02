@@ -36,8 +36,24 @@ PanelWindow::PanelWindow(QObject *parent)
 
 PanelWindow::~PanelWindow()
 {
+    // Discarded generation: give the window and its AppBar back to the one we took them from.
+    if (auto *prev = static_cast<PanelWindow *>(donor()))
+        m_appBar.swap(prev->m_appBar);
+    returnToDonor();
     // Release the reserved strip while the HWND still exists.
     m_appBar.remove();
+}
+
+bool PanelWindow::acceptsDonor(const ShellWindow *donor) const
+{
+    return static_cast<const PanelWindow *>(donor)->exclusiveEdge() == exclusiveEdge();
+}
+
+void PanelWindow::takeOverFrom(ShellWindow *donor)
+{
+    auto *prev = static_cast<PanelWindow *>(donor);
+    m_appBar.swap(prev->m_appBar);
+    m_fullscreenActive = prev->m_fullscreenActive;
 }
 
 void PanelWindow::setExclusiveZone(int zone)
@@ -55,7 +71,7 @@ void PanelWindow::setLayer(Layer layer)
         return;
     m_layer = layer;
     emit layerChanged();
-    if (isComplete())
+    if (isComplete() && !isDonated())
         window()->setFlags(windowFlags());
 }
 
@@ -100,7 +116,7 @@ int PanelWindow::exclusiveEdge() const
 
 void PanelWindow::relayout()
 {
-    if (!isComplete())
+    if (!isComplete() || isDonated())
         return;
 
     QScreen *screen = targetScreen();
