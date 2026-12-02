@@ -175,6 +175,7 @@ Variants {
 | `exclusiveZone` | 正の値なら、その分だけ作業領域を確保する (最大化したウィンドウや emakiWM のタイルが避ける) |
 | `layer` | `PanelWindow.Top` (既定、最前面) / `Normal` / `Bottom` (デスクトップウィジェット向け) |
 | `hideOnFullscreen` | 全画面のアプリが出たら隠れる (既定 `true`) |
+| `fullscreenIgnore` | 全画面でも隠れないプログラムの一覧 (既定 `["SnippingTool.exe", "ScreenClippingHost.exe"]`。画面キャプチャの切り取り画面など) |
 
 ```qml
 // 上端の横バー
@@ -194,6 +195,8 @@ implicitWidth: 200; implicitHeight: 120
 layer: PanelWindow.Bottom
 ```
 
+全画面のアプリが終わったことを Explorer が知らせないことがあるため、隠れている間は winq 自身も前面のウィンドウを確かめ、全画面のものがなくなれば表示し直します。
+
 `exclusiveZone` は、1 つの辺に張り付いているとき (上端なら `top` だけ、または `top` + `left` + `right`) に働きます。
 
 ### PopupWindow — 別のアイテムに紐づくウィンドウ
@@ -206,6 +209,7 @@ layer: PanelWindow.Bottom
 | `anchor.edges` | そのアイテムのどこを起点にするか (`Edges.Top` / `Bottom` / `Left` / `Right` の組み合わせ。指定しない軸は中央) |
 | `anchor.gravity` | 起点からどちらへ広がるか (同上) |
 | `anchor.margin` | 起点からの距離 (既定 4) |
+| `anchor.bounds` | このアイテムの範囲内に収める (画面に加えて)。バーから生えるパネルを、バーのまっすぐな辺の範囲に留めるときなどに使う |
 | `grabFocus` | キーボードフォーカスを取る。外をクリックすると `dismissed()` が来る |
 
 画面からはみ出す向きは自動で反転し、それでも収まらなければ画面内に押し込みます。
@@ -472,6 +476,8 @@ Repeater {
 
 `title`・`exe` (例 `firefox.exe`)・`exePath`・`className`・`hwnd`
 
+`menuOpen` は、どこかで標準のポップアップメニュー (トレイアイコンの右クリックメニューなど) が開いている間 `true` になります。メニューを開いている間はポップアップを閉じない、といった用途に使います ([トレイアイコンを畳んでおく](#トレイアイコンを畳んでおく))。
+
 ### Audio
 
 既定の出力 (`sink`) と入力 (`source`)。
@@ -482,7 +488,35 @@ Repeater {
 | `muted` | 書き込むと変わる |
 | `name` / `id` / `available` | |
 
-`Audio.sinks` / `Audio.sources` はデバイスの一覧 (`[{ id, name, isDefault }]`)。既定のデバイスの切り替えはできません。
+`Audio.sinks` / `Audio.sources` はデバイスの一覧 (`[{ id, name, isDefault }]`)。
+`Audio.setDefaultSink(id)` / `Audio.setDefaultSource(id)` で既定のデバイスを切り替えます (Windows の非公開のインターフェース `IPolicyConfig` を使います。EarTrumpet などと同じ方法です)。
+
+`Audio.sessions` は、既定の出力デバイスで音を扱っているアプリの一覧です (Windows の音量ミキサーと同じもの)。アプリの増減に追従します。
+
+| `Audio.sessions` の各要素 | |
+|---|---|
+| `name` | 表示名 (アプリが付けた名前、なければ実行ファイルの説明、なければファイル名) |
+| `icon` | アプリのアイコン (`Image.source` にそのまま使える) |
+| `active` | いま音を出している |
+| `system` | システムの音 (System Sounds) |
+| `volume` / `muted` | 書き込むと変わる |
+| `processId` / `exePath` / `id` | |
+
+```qml
+// 音を出しているアプリだけ
+Column {
+    Repeater {
+        model: Audio.sessions
+        Row {
+            required property var modelData
+            visible: modelData.active && !modelData.system
+            spacing: 8
+            Image { source: modelData.icon; sourceSize: Qt.size(20, 20) }
+            Text { text: modelData.name + " " + Math.round(modelData.volume * 100) + "%" }
+        }
+    }
+}
+```
 
 ```qml
 Text {
@@ -515,12 +549,53 @@ Text {
 |---|---|
 | `hasBattery` / `percent` (-1 = 不明) / `pluggedIn` / `charging` / `secondsRemaining` / `batterySaver` | |
 | `keepAwake` | `true` の間、画面が消えることとスリープを防ぐ。書き込みで切り替え。ホットリロードをまたいで保たれ、winq の終了で解除される |
+| `designCapacity` / `fullCapacity` | 設計容量と満充電容量 (mWh。0 = 不明) |
+| `health` | 電池の状態 (満充電容量 / 設計容量、%。-1 = 不明) |
+| `cycleCount` | 充放電回数 (-1 = 不明) |
+| `rate` | 充放電の電力 (W。放電中は負)。変化の通知がないので、表示している間は `refresh()` を定期的に呼ぶ |
+| `powerMode` | 電源モード (`"efficiency"` / `"balanced"` / `"performance"`)。書き込むと変わる (設定アプリと同じ非公開の関数を使う)。電源接続時とバッテリー駆動時で別々に保存され、いまの状態のほうが変わる |
+
+```qml
+Timer { interval: 5000; repeat: true; running: page.visible; onTriggered: Power.refresh() }
+Text { text: Math.abs(Power.rate).toFixed(1) + " W" }
+```
 
 ### Network
 
 `connected`・`connectivity` (`"none"` / `"local"` / `"constrained"` / `"internet"`)・`type` (`"wifi"` / `"ethernet"` / `"cellular"` / `"other"` / `"none"`)・`name`・`ssid`・`signalBars` (0〜5)
 
 Windows 11 24H2 以降は、位置情報へのアクセスがオフだと `ssid` が空になります。
+
+`details` はインターネット接続に使っているアダプターの情報です: `{ adapter, ipv4, ipv6, gateway, mac, linkSpeed }` (`linkSpeed` は Mbps)。
+
+**Wi-Fi**
+
+| | |
+|---|---|
+| `wifiAvailable` | Wi-Fi のアダプターがある |
+| `wifiEnabled` | Wi-Fi がオン。書き込むと切り替わる (クイック設定の Wi-Fi と同じ) |
+| `wifiNetworks` | 周りのネットワーク (`[{ ssid, signal, secured, connected, known, auth }]`)。接続中が先頭、あとは電波の強い順。`signal` は 0〜100、`known` は保存済み |
+| `wifiError` | 一覧が取れない理由。`"location"` は位置情報へのアクセスがオフ (Windows 11 24H2 以降) |
+| `connectingTo` | 接続中の SSID |
+| `scan()` | 探し直す (Windows が間引くことがある)。終わると `wifiNetworks` が更新される |
+| `connectWifi(ssid, password)` | 接続する。保存済みとパスワードのないネットワークは `password` 不要。新しい WPA2/WPA3 パーソナルのネットワークはパスワードを渡す (プロファイルを保存し、接続に失敗したら消す)。エンタープライズなどは非対応で `false` が返る |
+| `disconnectWifi()` | 切断する |
+| `wifiConnected(ssid)` / `wifiConnectFailed(ssid, reason)` | 接続の結果 |
+
+```qml
+ListView {
+    model: Network.wifiNetworks
+    delegate: Text {
+        required property var modelData
+        text: modelData.ssid + (modelData.connected ? " (接続中)" : "")
+        MouseArea {
+            anchors.fill: parent
+            onClicked: if (modelData.known) Network.connectWifi(modelData.ssid)
+        }
+    }
+    Component.onCompleted: Network.scan()
+}
+```
 
 ### SystemTheme
 
