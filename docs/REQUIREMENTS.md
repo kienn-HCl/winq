@@ -163,7 +163,8 @@ winq 自身はバーやランチャーの概念を持たず、ウィンドウ型
   1 接続 1 リクエスト。リクエストは JSON 1 行 (`{"cmd":"call","target":...,"function":...,"args":[...]}` / `list` / `reload` / `quit`)、
   応答は `OK\n<結果>` または `ERR\n<メッセージ>`。リクエストは GUI スレッドで処理し、5 秒で打ち切る。`PIPE_REJECT_REMOTE_CLIENTS`
 - FR-6.2 シェルは `IpcHandler { target: "<名前>"; function f(arg: string) {...} }` で関数を公開する。
-  引数は文字列で渡し、JavaScript 経由で呼ぶので型付きの引数 (`a: int`) は QML と同じ規則で変換される。
+  引数は文字列で届く。型付きの引数は、`bool` なら `true`/`false`/`1`/`0`、数値なら数として解釈して渡す
+  (そのまま渡すと JavaScript では `"false"` も真になるため)。型のない引数は文字列のまま。
   戻り値は文字列ならそのまま、オブジェクトや配列は JSON で返す
 - FR-6.3 CLI `winqc`:
   ```
@@ -204,7 +205,7 @@ winq 自身はバーやランチャーの概念を持たず、ウィンドウ型
 | `ActiveWindow` | 前面ウィンドウのタイトル・exe・クラス名。タイトル変更 (ブラウザのタブ切替など) にも追従する | `SetWinEventHook` (`EVENT_SYSTEM_FOREGROUND` / `EVENT_OBJECT_NAMECHANGE`)。WM に依存しない | 2 |
 | `Audio` | 既定の出力 (`sink`)・入力 (`source`) の音量・ミュート (読み書き)、デバイス一覧。既定デバイスの切替は非公開 API (`IPolicyConfig`) が必要なため提供しない。アプリごとの音量 (`IAudioSessionManager2`) は後回し | Core Audio (`IMMDeviceEnumerator`, `IAudioEndpointVolume`) | 2 |
 | `Media` | 現在のセッションのメディア情報・サムネイル (`artUrl` は data: URL)・再生操作・再生位置 | WinRT `GlobalSystemMediaTransportControlsSessionManager` | 2 |
-| `Power` | バッテリー残量・充電状態・電源接続・省電力モード | `GetSystemPowerStatus` + `RegisterPowerSettingNotification` | 2 |
+| `Power` | バッテリー残量・充電状態・電源接続・省電力モード、`keepAwake` (オンの間は画面オフとスリープを防ぐ。電源要求 `PowerCreateRequest` を使い、プロセス全体で一つ持つので再読み込みをまたいで保たれる) | `GetSystemPowerStatus` + `RegisterPowerSettingNotification` | 2 |
 | `Network` | 接続状態・種類・SSID・信号強度。Windows 11 24H2 以降は位置情報へのアクセスがオフだと SSID が取れない | `Windows.Networking.Connectivity`。信号強度は変化通知がないため Wi-Fi 接続中だけ 30 秒ごとに取得 | 2 |
 | `SystemTheme` | アクセントカラー (7 段階)、ダーク/ライト (アプリ・システム別)、透明効果、壁紙のパス | WinRT `UISettings`、レジストリ、`SystemParametersInfo`。`WM_SETTINGCHANGE` で更新 | 2 |
 | `Apps` | インストール済みアプリ一覧 (Win32 + ストアアプリ)、アイコン、起動 | `FOLDERID_AppsFolder` の列挙 (AUMID 付き) | 3 |

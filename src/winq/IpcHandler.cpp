@@ -97,9 +97,35 @@ IpcHandler::Result IpcHandler::call(const QString &target, const QString &functi
     if (!fn.isCallable())
         return {false, QStringLiteral("\"%1\" has no function \"%2\"").arg(target, function)};
 
+    // Arguments arrive as strings. Convert them for typed parameters: in JavaScript any non-empty
+    // string (even "false") is truthy, so `on: bool` would always be true otherwise.
+    QMetaMethod method;
+    const QMetaObject *mo = handler->metaObject();
+    for (int i = mo->methodCount() - 1; i >= 0; --i) {
+        if (mo->method(i).name() == function.toUtf8()) {
+            method = mo->method(i);
+            break;
+        }
+    }
     QJSValueList jsArgs;
-    for (const QString &a : args)
-        jsArgs << QJSValue(a);
+    for (int i = 0; i < args.size(); ++i) {
+        const QString &a = args[i];
+        const int type = method.isValid() && i < method.parameterCount() ? method.parameterType(i) : QMetaType::UnknownType;
+        if (type == QMetaType::Bool) {
+            const QString v = a.trimmed().toLower();
+            if (v != QLatin1String("true") && v != QLatin1String("false") && v != QLatin1String("1") && v != QLatin1String("0"))
+                return {false, QStringLiteral("argument %1 must be true or false").arg(i + 1)};
+            jsArgs << QJSValue(v == QLatin1String("true") || v == QLatin1String("1"));
+        } else if (type == QMetaType::Int || type == QMetaType::Double || type == QMetaType::LongLong) {
+            bool ok = false;
+            const double n = a.toDouble(&ok);
+            if (!ok)
+                return {false, QStringLiteral("argument %1 must be a number").arg(i + 1)};
+            jsArgs << QJSValue(n);
+        } else {
+            jsArgs << QJSValue(a);
+        }
+    }
     const QJSValue result = fn.callWithInstance(self, jsArgs);
     if (result.isError())
         return {false, result.toString()};

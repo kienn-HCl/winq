@@ -30,8 +30,7 @@ void writeOut(HANDLE h, const std::wstring &text)
 #ifdef WINQC_NO_CONSOLE
     (void)h;
     (void)text;
-    return;
-#endif
+#else
     DWORD mode = 0;
     DWORD written = 0;
     if (GetConsoleMode(h, &mode)) {
@@ -43,6 +42,7 @@ void writeOut(HANDLE h, const std::wstring &text)
     std::string utf8(size_t(n), '\0');
     WideCharToMultiByte(CP_UTF8, 0, text.c_str(), int(text.size()), utf8.data(), n, nullptr, nullptr);
     WriteFile(h, utf8.data(), DWORD(utf8.size()), &written, nullptr);
+#endif
 }
 
 void out(const std::wstring &text) { writeOut(GetStdHandle(STD_OUTPUT_HANDLE), text); }

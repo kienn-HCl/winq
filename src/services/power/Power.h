@@ -23,6 +23,7 @@ class Power : public QObject
     Q_PROPERTY(bool charging READ charging NOTIFY changed)
     Q_PROPERTY(int secondsRemaining READ secondsRemaining NOTIFY changed)
     Q_PROPERTY(bool batterySaver READ batterySaver NOTIFY changed)
+    Q_PROPERTY(bool keepAwake READ keepAwake WRITE setKeepAwake NOTIFY keepAwakeChanged)
 
 public:
     explicit Power(QObject *parent = nullptr);
@@ -34,9 +35,14 @@ public:
     bool charging() const { return m_charging; }
     int secondsRemaining() const { return m_secondsRemaining; }  // -1 if unknown or plugged in
     bool batterySaver() const { return m_batterySaver; }
+    // Keep the display on and the PC from sleeping (a power request, as video players use).
+    // Process-wide: survives reloads; released when winq exits.
+    bool keepAwake() const;
+    void setKeepAwake(bool on);
 
 signals:
     void changed();
+    void keepAwakeChanged();
 
 private:
     void refresh();

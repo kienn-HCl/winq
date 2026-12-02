@@ -21,6 +21,13 @@ ShellRoot {
     Taskbar { autoHide: true }
     SystemClock { id: clock; precision: SystemClock.Minutes }
 
+    // emakiWM only switches workspaces relatively; step to the clicked one.
+    function goToWorkspace(monitor, index) {
+        const steps = index - monitor.activeWorkspace;
+        for (let i = 0; i < Math.abs(steps); ++i)
+            EmakiWM.send(steps > 0 ? "workspace down" : "workspace up");
+    }
+
     Variants {
         model: Screens.all
 
@@ -63,6 +70,11 @@ ShellRoot {
                             color: modelData.active ? "white" : root.fg
                             font.pixelSize: 11
                             font.bold: modelData.active
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.goToWorkspace(wm, modelData.index)
                         }
                     }
                 }
@@ -129,6 +141,19 @@ ShellRoot {
                     color: Power.percent >= 0 && Power.percent <= 15 && !Power.pluggedIn ? "#f38ba8" : root.fg
                     font.pixelSize: 12
                     horizontalAlignment: Text.AlignHCenter
+                }
+
+                // Keep awake: no screen-off or sleep while on (Power.keepAwake).
+                Text {
+                    text: "☕"
+                    opacity: Power.keepAwake ? 1 : 0.35
+                    color: root.fg
+                    font.pixelSize: 14
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Power.keepAwake = !Power.keepAwake
+                    }
                 }
 
                 Text {
