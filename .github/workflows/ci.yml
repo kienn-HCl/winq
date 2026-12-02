@@ -1,6 +1,18 @@
 name: CI
 
-on: [push, pull_request]
+# Build on branch pushes and pull requests. Tags are built by release.yml, and changes that only
+# touch documentation don't need a build.
+on:
+  push:
+    branches: ['**']
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
+  pull_request:
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
+
+# A newer push to the same branch makes the running build obsolete.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   QT_VERSION: 6.12.1
