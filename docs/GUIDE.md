@@ -355,6 +355,27 @@ Taskbar { autoHide: true }
 Windows 11 ではタスクバーが画面下部にあるときしか自動的に隠せません (左などにあると何も起きず、ログに警告が出ます)。
 強制終了などで戻らなかったときは `winq --restore-taskbar` で戻せます。
 
+### FileView
+
+テキストや JSON のファイルを読み書きします。外からの変更 (手で書き換えたときなど) にも追従します。
+相対パスは `Paths.state` (シェルごとのデータ置き場) を基準にします。
+
+| | |
+|---|---|
+| `path` | ファイルのパス |
+| `text` / `json` | 中身 (`json` は JSON として読めなければ undefined) |
+| `exists` | ファイルがあるか |
+| `write(text)` / `writeJson(value)` | 書き込む (途中で失敗しても壊れたファイルが残らないよう、置き換えで書く) |
+| `reload()` | 読み直す |
+| `watch` | 外からの変更に追従するか (既定 `true`) |
+
+```qml
+FileView { id: settings; path: "settings.json" }
+
+readonly property string theme: settings.json ? settings.json.theme : "dark"
+function setTheme(name) { settings.writeJson({ theme: name }) }
+```
+
 ### Paths
 
 | | |
@@ -515,6 +536,12 @@ Windows 11 24H2 以降は、位置情報へのアクセスがオフだと `ssid`
 | `loading` | 一覧の取得中か (起動直後は数秒かかる) |
 | `refresh()` | 一覧を取り直す (ランチャーを開くたびに呼んでよい。変化がなければ `apps` は変わらない) |
 | `launch(id)` | 起動する |
+
+### SystemStats
+
+CPU とメモリの使用率。Windows には変化の通知がないので、`interval` (既定 2000 ms) ごとに取得します。
+
+`cpu` (0.0〜1.0)・`memory` (0.0〜1.0)・`memoryUsedGiB`・`memoryTotalGiB`・`interval`
 
 ### Bluetooth
 

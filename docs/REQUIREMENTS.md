@@ -188,7 +188,7 @@ winq 自身はバーやランチャーの概念を持たず、ウィンドウ型
   `running` で起動・停止し、終了コードを受け取れる。サービスで足りない機能を外部スクリプトで補うための仕組み。
   出力の文字コードは `encoding: Process.Utf8` (既定) または `Process.System` (Shift_JIS などの ANSI コードページ)
 - FR-7.2 `Timer` (Qt 標準)、`SystemClock` (秒・分の境界に合わせて更新し、無駄に起きない)
-- FR-7.3 `FileView`: ファイルを読み込み、変更を監視する (JSON ならパース済みで受け取れる)
+- FR-7.3 `FileView`: ファイルを読み書きし、変更を監視する (JSON ならパース済みで受け取れる)。相対パスは `Paths.state` を基準にする。書き込みは置き換え (`QSaveFile`) で行う
 - FR-7.4 `Paths`: `config` (シェルディレクトリ) / `state` / `cache` / ユーザーのホームなど
 - FR-7.5 `Launch`: `ShellExecuteEx` によるファイル・URL・アプリの起動。AUMID を指定したストアアプリの起動
 - FR-7.6 `Clipboard`: テキストの読み書き
@@ -209,6 +209,7 @@ winq 自身はバーやランチャーの概念を持たず、ウィンドウ型
 | `Network` | 接続状態・種類・SSID・信号強度。Windows 11 24H2 以降は位置情報へのアクセスがオフだと SSID が取れない | `Windows.Networking.Connectivity`。信号強度は変化通知がないため Wi-Fi 接続中だけ 30 秒ごとに取得 | 2 |
 | `SystemTheme` | アクセントカラー (7 段階)、ダーク/ライト (アプリ・システム別)、透明効果、壁紙のパス | WinRT `UISettings`、レジストリ、`SystemParametersInfo`。`WM_SETTINGCHANGE` で更新 | 2 |
 | `Apps` | インストール済みアプリ一覧 (Win32 + ストアアプリ)、アイコン、起動 | `FOLDERID_AppsFolder` の列挙 (AUMID 付き) | 3 |
+| `SystemStats` | CPU・メモリの使用率 | `GetSystemTimes` / `GlobalMemoryStatusEx` を一定間隔で取得 (変化の通知がないため) | 5 |
 | `Notifications` | 通知の一覧・消去 | WinRT `UserNotificationListener` (package identity が必要) | 5 |
 | `SystemTray` | 他のアプリのトレイアイコン (アイコン・ツールチップ・exe) とクリック (左・右・中・ダブル。通知バージョン 4 にも対応) | 自前の `Shell_TrayWnd` を Explorer のものより手前に置いて `Shell_NotifyIcon` を受け、すべての `WM_COPYDATA` を Explorer へ転送する (YASB 方式)。起動時に `TaskbarCreated` を送って既存のアイコンを取り込む。プロセス全体で一つ | 5 |
 | `Bluetooth` | 無線のオン/オフ (読み書き)、ペアリング済みデバイスの一覧と接続状態、設定画面を開く。デバイスの接続・切断は公開 API がないため提供しない | WinRT `Windows.Devices.Radios` + `DeviceWatcher` (Aep、Classic と LE) | 5 |

@@ -5,6 +5,7 @@ qt_add_qml_module(winqmodule
     VERSION 1.0
     SOURCES
         AppBar.cpp AppBar.h
+        FileView.cpp FileView.h
         Frecency.cpp Frecency.h
         Fuzzy.cpp Fuzzy.h
         IconProvider.cpp IconProvider.h
