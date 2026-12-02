@@ -21,11 +21,9 @@ ShellRoot {
     Taskbar { autoHide: true }
     SystemClock { id: clock; precision: SystemClock.Minutes }
 
-    // emakiWM only switches workspaces relatively; step to the clicked one.
+    // emakiWM (0.5.0+): `workspace <n> <monitor>`, both 1-based; our indices are 0-based.
     function goToWorkspace(monitor, index) {
-        const steps = index - monitor.activeWorkspace;
-        for (let i = 0; i < Math.abs(steps); ++i)
-            EmakiWM.send(steps > 0 ? "workspace down" : "workspace up");
+        EmakiWM.send("workspace " + (index + 1) + " " + (monitor.index + 1));
     }
 
     Variants {

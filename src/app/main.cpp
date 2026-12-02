@@ -204,7 +204,6 @@ int main(int argc, char *argv[])
     if (parser.isSet(autostartOption))
         return setAutostart(parser.value(autostartOption), QString::fromStdWString(shellId), shell->directory);
 
-    openLogFile();
 
     SetConsoleCtrlHandler(consoleHandler, TRUE);
 
@@ -216,6 +215,9 @@ int main(int argc, char *argv[])
             attachParentConsole(), std::fprintf(stderr, "winq: %ls is already running (control it with winqc)\n", shellId.c_str());
             return 0;
         }
+        // Only the instance that owns the shell touches its log (a second instance would rotate it
+        // under the running one).
+        openLogFile();
         if (runtime.start())
             code = app.exec();
     }  // generations (windows, AppBars, Taskbar requests) are torn down here
