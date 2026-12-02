@@ -31,6 +31,27 @@ Q_IMPORT_QML_PLUGIN(Winq_Services_AppsPlugin)
 
 namespace {
 
+// Release builds are GUI programs without a console. For one-shot output (--help, --version,
+// errors) borrow the console of the terminal that started us, if any.
+void attachParentConsole()
+{
+    static bool done = false;
+    if (done)
+        return;
+    done = true;
+    if (GetConsoleWindow())
+        return;  // debug build: already a console program
+    // Output already goes somewhere (redirected to a pipe or file): keep it.
+    const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (out && out != INVALID_HANDLE_VALUE && GetFileType(out) != FILE_TYPE_UNKNOWN)
+        return;
+    if (AttachConsole(ATTACH_PARENT_PROCESS)) {
+        FILE *f = nullptr;
+        freopen_s(&f, "CONOUT$", "w", stdout);
+        freopen_s(&f, "CONOUT$", "w", stderr);
+    }
+}
+
 QtMessageHandler g_defaultMessageHandler = nullptr;
 QMutex g_logMutex;
 QFile *g_logFile = nullptr;  // Paths.state/winq.log once the shell is known (FR-1.4)
@@ -99,15 +120,15 @@ int setAutostart(const QString &mode, const QString &shellId, const QString &dir
         const QString command = QStringLiteral("\"%1\" -p \"%2\"").arg(
             QDir::toNativeSeparators(QCoreApplication::applicationFilePath()), QDir::toNativeSeparators(directory));
         run.setValue(name, command);
-        std::printf("winq: autostart on: %s\n", qPrintable(command));
+        attachParentConsole(), std::printf("winq: autostart on: %s\n", qPrintable(command));
         return 0;
     }
     if (mode == QLatin1String("off")) {
         run.remove(name);
-        std::printf("winq: autostart off\n");
+        attachParentConsole(), std::printf("winq: autostart off\n");
         return 0;
     }
-    std::fprintf(stderr, "winq: --autostart takes on or off\n");
+    attachParentConsole(), std::fprintf(stderr, "winq: --autostart takes on or off\n");
     return 2;
 }
 
@@ -146,20 +167,20 @@ int main(int argc, char *argv[])
     // QCommandLineParser::process() shows help/version/errors in a message box when no
     // console is attached (e.g. launched from WSL or a GUI). winq is a CLI too, so always print.
     if (!parser.parse(QCoreApplication::arguments())) {
-        std::fprintf(stderr, "winq: %s\n", qPrintable(parser.errorText()));
+        attachParentConsole(), std::fprintf(stderr, "winq: %s\n", qPrintable(parser.errorText()));
         return 2;
     }
     if (parser.isSet(helpOption)) {
-        std::fputs(qPrintable(parser.helpText()), stdout);
+        attachParentConsole(), std::fputs(qPrintable(parser.helpText()), stdout);
         return 0;
     }
     if (parser.isSet(versionOption)) {
-        std::printf("winq %s\n", WINQ_VERSION);
+        attachParentConsole(), std::printf("winq %s\n", WINQ_VERSION);
         return 0;
     }
     if (parser.isSet(restoreTaskbarOption)) {
         const bool restored = winq::TaskbarController::restoreSavedState();
-        std::printf("winq: %s\n", restored ? "taskbar state restored" : "no saved taskbar state");
+        attachParentConsole(), std::printf("winq: %s\n", restored ? "taskbar state restored" : "no saved taskbar state");
         return 0;
     }
 
@@ -172,7 +193,7 @@ int main(int argc, char *argv[])
     QString error;
     const auto shell = winq::locateShell(request, &error);
     if (!shell) {
-        std::fprintf(stderr, "winq: %s\n", qPrintable(error));
+        attachParentConsole(), std::fprintf(stderr, "winq: %s\n", qPrintable(error));
         return 1;
     }
 
@@ -192,7 +213,7 @@ int main(int argc, char *argv[])
         winq::ShellRuntime runtime(*shell, !parser.isSet(noWatchOption));
         winq::IpcServer ipc(winq::pipeNameForShellId(shellId), &runtime);
         if (!ipc.start()) {
-            std::fprintf(stderr, "winq: %ls is already running (control it with winqc)\n", shellId.c_str());
+            attachParentConsole(), std::fprintf(stderr, "winq: %ls is already running (control it with winqc)\n", shellId.c_str());
             return 0;
         }
         if (runtime.start())

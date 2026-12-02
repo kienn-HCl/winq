@@ -58,6 +58,19 @@ WSL から実行する場合 (ソースは Windows 側のファイルシステ�
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Run -- -p examples/hello
 ```
 
+## インストール
+
+```powershell
+./scripts/install.ps1      # release ビルド → %LOCALAPPDATA%\Programs\winq に配置し、ユーザーの PATH に追加
+./scripts/uninstall.ps1    # 配置したファイル・PATH・自動起動の登録を削除 (シェルと状態ディレクトリは残す)
+```
+
+Qt の DLL・QML モジュール (`windeployqt`) と MSVC のランタイムも同じ場所に置くので、Qt や再頒布パッケージの
+インストールは不要。管理者権限も不要。
+
+release の `winq.exe` はコンソールを持たない GUI アプリ。`winq --version` などの出力は起動元のターミナルに表示するが、
+プロンプトが戻った後に出る。シェルの操作には `winqc` を使う。
+
 ## ライセンス
 
 MIT — [LICENSE](LICENSE)

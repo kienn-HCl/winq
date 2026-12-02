@@ -289,6 +289,10 @@ QML モジュールは `qt_add_qml_module` で静的に登録する (`Winq`, `Wi
 - Qt: 6.12 LTS (2026-09 リリース。現時点の最新版で、かつ LTS)。aqtinstall 3.3.0 は 6.12 のリポジトリ構成に対応していないため、公式インストーラか公式リポジトリのアーカイブから導入する (README 参照)。CMake では `find_package(Qt6 6.12 REQUIRED)` とする。追加の依存は最小限にする
 - `scripts/build.ps1` で configure・ビルド・実行をまとめ、WSL からは `powershell.exe -File scripts/build.ps1` で呼ぶ
 - 開発中は `winq -p examples\bar` のように examples を直接起動し、ホットリロードで確認する
+- 配置: `scripts/install.ps1` が release ビルドを `%LOCALAPPDATA%\Programs\winq` に置き、`windeployqt` で Qt の DLL と
+  QML モジュール (examples と `scripts/deploy/imports.qml` が import するもの)、MSVC のランタイム DLL を同じ場所に集め、
+  ユーザーの PATH に追加する。release の winq.exe は GUI アプリなので、一度きりの出力 (`--version`、エラー) のときだけ
+  起動元のコンソールにつなぐ (出力がパイプやファイルに向いているときはそのまま使う)
 
 ### 5.3 QML API のイメージ
 
