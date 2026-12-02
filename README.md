@@ -41,9 +41,8 @@ winqcw ipc call launcher toggle             # コンソールを作らない版�
 - CMake 3.28 以降、Ninja
 - Qt 6.12 (MSVC 2022 64-bit)。既定の場所は `C:\Qt\6.12.1\msvc2022_64`。別の場所に置いた場合は環境変数 `WINQ_QT_DIR` で指定する
 
-Qt 6.12 は、aqtinstall 3.3.0 ではリポジトリ構成の変更により入れられない。Qt の公式インストーラを使うか、
-公式リポジトリ (`download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6121/qt6_6121_msvc2022_64/`) の
-`Updates.xml` に載っている `qt.qt6.6121.win64_msvc2022_64` と `qtshadertools`・`qtimageformats` のアーカイブを取得し、上記の場所へ展開する。
+Qt 6.12 は、aqtinstall 3.3.0 ではリポジトリ構成の変更により入れられない。
+`scripts/install-qt.ps1` が Qt の公式リポジトリから必要なものだけを取得して `C:\Qt` に展開する (Qt のアカウントは不要)。
 
 ### ビルドと実行
 
@@ -60,6 +59,14 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Run -
 ```
 
 ## インストール
+
+### リリースから
+
+[Releases](../../releases) から `winq-vX.Y.Z-windows.zip` をダウンロードして好きな場所に展開し、展開した `winq` ディレクトリを
+ユーザーの PATH に追加する。Qt や MSVC の再頒布パッケージは同梱しているので、別に入れる必要はない。
+zip にはガイド (`docs/GUIDE.md`) とサンプル (`examples/`) も入っている。
+
+### ソースから
 
 ```powershell
 ./scripts/install.ps1      # release ビルド → %LOCALAPPDATA%\Programs\winq に配置し、ユーザーの PATH に追加

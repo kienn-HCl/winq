@@ -1,0 +1,62 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+env:
+  QT_VERSION: 6.12.1
+  WINQ_QT_DIR: C:\Qt\6.12.1\msvc2022_64
+
+jobs:
+  release:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: タグと CMake のバージョンが一致するか確かめる
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $match = Select-String -Path CMakeLists.txt -Pattern 'project\(winq VERSION ([0-9.]+)'
+          $version = $match.Matches[0].Groups[1].Value
+          if ($tag -ne "v$version") { throw "tag $tag does not match CMake version $version" }
+        shell: pwsh
+
+      - name: Qt をキャッシュから戻す
+        id: qt-cache
+        uses: actions/cache@v4
+        with:
+          path: C:\Qt\${{ env.QT_VERSION }}
+          key: qt-${{ env.QT_VERSION }}-msvc2022_64-v1
+
+      - name: Qt を入れる
+        if: steps.qt-cache.outputs.cache-hit != 'true'
+        run: ./scripts/install-qt.ps1 -Version $env:QT_VERSION -Destination C:\Qt
+        shell: pwsh
+
+      - name: Ninja を入れる
+        run: choco install ninja --no-progress -y
+        shell: pwsh
+
+      - name: パッケージを作る
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $stage = Join-Path $env:RUNNER_TEMP 'package\winq'
+          # release ビルド + windeployqt + MSVC ランタイムを $stage に集める (PATH は触らない)
+          ./scripts/install.ps1 -Prefix $stage -NoPath
+          Copy-Item LICENSE, README.md $stage
+          New-Item -ItemType Directory -Force "$stage\docs" | Out-Null
+          Copy-Item docs/GUIDE.md "$stage\docs"
+          Copy-Item -Recurse examples "$stage\examples"
+          $zip = "winq-$tag-windows.zip"
+          Compress-Archive -Path $stage -DestinationPath $zip
+          echo "ZIP_NAME=$zip" >> $env:GITHUB_ENV
+        shell: pwsh
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.ZIP_NAME }}
+          generate_release_notes: true

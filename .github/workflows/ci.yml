@@ -1,0 +1,33 @@
+name: CI
+
+on: [push, pull_request]
+
+env:
+  QT_VERSION: 6.12.1
+  WINQ_QT_DIR: C:\Qt\6.12.1\msvc2022_64
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Qt をキャッシュから戻す
+        id: qt-cache
+        uses: actions/cache@v4
+        with:
+          path: C:\Qt\${{ env.QT_VERSION }}
+          key: qt-${{ env.QT_VERSION }}-msvc2022_64-v1
+
+      - name: Qt を入れる
+        if: steps.qt-cache.outputs.cache-hit != 'true'
+        run: ./scripts/install-qt.ps1 -Version $env:QT_VERSION -Destination C:\Qt
+        shell: pwsh
+
+      - name: Ninja を入れる
+        run: choco install ninja --no-progress -y
+        shell: pwsh
+
+      - name: ビルドする (release)
+        run: ./scripts/build.ps1 -Preset release
+        shell: pwsh
