@@ -612,6 +612,29 @@ ListView {
 | `refresh()` | 一覧を取り直す (ランチャーを開くたびに呼んでよい。変化がなければ `apps` は変わらない) |
 | `launch(id)` | 起動する |
 
+### FileSearch
+
+Windows Search のインデックスから、名前でファイルとフォルダーを探します。インデックスに入っている場所 (既定ではユーザーのフォルダーなど。「インデックスのオプション」で変えられる) だけが対象です。
+
+| | |
+|---|---|
+| `search(text)` | 探す。空白で区切った語がすべて名前に含まれるものを、更新日時の新しい順に返す。裏で動き、新しい `search` は古いものを置き換える。空文字なら結果を空にする |
+| `results` | `[{ path, name, folder, isDir, icon }]` (`icon` は `Image` の `source` にそのまま使える) |
+| `query` | `results` がどの語の結果か |
+| `busy` | 検索中か |
+| `error` | 失敗した理由 (Windows Search のサービスが止まっているなど)。成功したら空 |
+| `limit` | 最大件数 (既定 100) |
+| `open(path)` | 既定のアプリで開く |
+| `reveal(path)` | エクスプローラーでフォルダーを開き、そのファイルを選んだ状態にする |
+
+打つたびに呼ぶ場合は、少し待ってから呼ぶと無駄な問い合わせが減ります。
+
+```qml
+Timer { id: delay; interval: 120; onTriggered: FileSearch.search(input.text) }
+TextInput { id: input; onTextChanged: delay.restart() }
+ListView { model: FileSearch.results /* delegate で modelData.name・modelData.folder など */ }
+```
+
 ### SystemStats
 
 CPU とメモリの使用率。Windows には変化の通知がないので、`interval` (既定 2000 ms) ごとに取得します。
